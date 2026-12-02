@@ -295,6 +295,7 @@ bool useSRRoomFilter = input.bool(false, "Include active S/R zones in target-roo
 float srZoneWidthATR = input.float(0.25, "Zone half-width · ATR", minval=0.05, maxval=1.0, step=0.05, group=G14)
 int srMaxAgeBars = input.int(400, "Maximum zone age · chart bars", minval=50, maxval=2000, group=G14)
 int srMinClusterPivots = input.int(2, "Pivots for strong cluster", minval=1, maxval=5, group=G14)
+int srMaxZonesPerSide = input.int(3, "Maximum zones per side", minval=1, maxval=6, group=G14)
 float srClusterToleranceATR = input.float(0.35, "Pivot cluster merge tolerance · ATR", minval=0.05, maxval=1.5, step=0.05, group=G14)
 int srReactionSpacingBars = input.int(4, "Bars between counted rejections", minval=1, maxval=20, group=G14)
 bool srEnableRoleReversal = input.bool(true, "Flip broken zones into opposite role", group=G14)
@@ -916,8 +917,12 @@ var array<int> srSupReactionCounts = array.new<int>()
 var array<int> srSupLastReactionBars = array.new<int>()
 var array<box> srSupBoxes = array.new<box>()
 
+// Add only newly confirmed pivots. The pivot itself occurred pivotLen bars ago;
+// storing that origin keeps the visual zone anchored to the actual swing candle.
 if barstate.isconfirmed and not na(pivotHigh)
+    f_addOrMergeSrZone(srResCenters, srResPivotCounts, srResLastBars, srResOriginBars, srResReactionCounts, srResLastReactionBars, srResBoxes, pivotHigh, bar_index - pivotLen, srClusterTolerance, srMaxZonesPerSide, 1, 0)
 if barstate.isconfirmed and not na(pivotLow)
+    f_addOrMergeSrZone(srSupCenters, srSupPivotCounts, srSupLastBars, srSupOriginBars, srSupReactionCounts, srSupLastReactionBars, srSupBoxes, pivotLow, bar_index - pivotLen, srClusterTolerance, srMaxZonesPerSide, 1, 0)
 
 bool srBullResistanceBreak = false
 bool srBearSupportBreak = false
@@ -946,6 +951,7 @@ if array.size(srResCenters) > 0
         if zoneBreakUp
             srBullResistanceBreak := true
             if srEnableRoleReversal
+                f_addOrMergeSrZone(srSupCenters, srSupPivotCounts, srSupLastBars, srSupOriginBars, srSupReactionCounts, srSupLastReactionBars, srSupBoxes, zoneCenter, zoneOriginBar, srClusterTolerance, srMaxZonesPerSide, zonePivots, zoneReactions)
             f_removeSrZone(srResCenters, srResPivotCounts, srResLastBars, srResOriginBars, srResReactionCounts, srResLastReactionBars, srResBoxes, i)
         else if bar_index - zoneLastBar > activeSrMaxAgeBars
             f_removeSrZone(srResCenters, srResPivotCounts, srResLastBars, srResOriginBars, srResReactionCounts, srResLastReactionBars, srResBoxes, i)
@@ -973,6 +979,7 @@ if array.size(srSupCenters) > 0
         if zoneBreakDown
             srBearSupportBreak := true
             if srEnableRoleReversal
+                f_addOrMergeSrZone(srResCenters, srResPivotCounts, srResLastBars, srResOriginBars, srResReactionCounts, srResLastReactionBars, srResBoxes, zoneCenter, zoneOriginBar, srClusterTolerance, srMaxZonesPerSide, zonePivots, zoneReactions)
             f_removeSrZone(srSupCenters, srSupPivotCounts, srSupLastBars, srSupOriginBars, srSupReactionCounts, srSupLastReactionBars, srSupBoxes, i)
         else if bar_index - zoneLastBar > activeSrMaxAgeBars
             f_removeSrZone(srSupCenters, srSupPivotCounts, srSupLastBars, srSupOriginBars, srSupReactionCounts, srSupLastReactionBars, srSupBoxes, i)
