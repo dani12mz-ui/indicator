@@ -2673,7 +2673,7 @@ if barstate.islast
         color zoneColor = srNearSupport or srSupportReactionRecent or bullFVGActive or bullOBActive ? panelPositive : srNearResistance or srResistanceReactionRecent or bearFVGActive or bearOBActive ? panelNegative : panelNeutral
         color timeframeColor = localStatus == "BULL" and (not htfIsValid or htfStatus == "BULL" or htfStatus == "FILTER OFF") ? panelPositive : localStatus == "BEAR" and (not htfIsValid or htfStatus == "BEAR" or htfStatus == "FILTER OFF") ? panelNegative : color.orange
         table.cell(decisionPanel, 0, 0, "IMPERATOR ICT", bgcolor=panelHeader, text_color=color.white, text_size=size.normal, text_halign=text.align_left)
-        table.cell(decisionPanel, 1, 0, "v4.1 · " + syminfo.ticker + " · " + chartTfDisplay, bgcolor=panelHeader, text_color=color.aqua, text_size=size.normal, text_halign=text.align_right)
+        table.cell(decisionPanel, 1, 0, "v4.2.1 · " + syminfo.ticker + " · " + chartTfDisplay, bgcolor=panelHeader, text_color=color.aqua, text_size=size.normal, text_halign=text.align_right)
         table.cell(decisionPanel, 0, 1, "MAIN TREND", bgcolor=panelLabel, text_color=panelMuted, text_size=hudFont)
         table.cell(decisionPanel, 1, 1, primaryTrendText, bgcolor=primaryTrendColor, text_color=color.white, text_size=hudTrendFont, text_halign=text.align_center)
         table.cell(decisionPanel, 0, 2, "TF ALIGNMENT", bgcolor=panelLabel, text_color=panelMuted, text_size=hudFont)
