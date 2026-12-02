@@ -2386,9 +2386,8 @@ f_mtfIctStates() =>
     bool _bullMSSNow = not na(_bullSweepBar) and bar_index > _bullSweepBar and bar_index - _bullSweepBar <= mtfConfirmWindow and not na(_referenceHigh) and close > _referenceHigh and close[1] <= _referenceHigh
     bool _bearMSSNow = not na(_bearSweepBar) and bar_index > _bearSweepBar and bar_index - _bearSweepBar <= mtfConfirmWindow and not na(_referenceLow) and close < _referenceLow and close[1] >= _referenceLow
 
-    float _ema20 = ta.ema(close, 20)
-    bool _bullAgradeNow = _bullMSSNow and _bullDisplacement and close > _ema20
-    bool _bearAgradeNow = _bearMSSNow and _bearDisplacement and close < _ema20
+    bool _bullAgradeNow = _bullMSSNow and _bullDisplacement
+    bool _bearAgradeNow = _bearMSSNow and _bearDisplacement
 
     if _bullMSSNow or (not na(_bullSweepBar) and bar_index - _bullSweepBar > mtfConfirmWindow)
         _bullSweepBar := na
