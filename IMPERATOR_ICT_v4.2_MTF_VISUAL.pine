@@ -8,7 +8,7 @@
 // - Auto HTF selection covers seconds through 3M charts; annual charts without a higher context fall back to local trend.
 // - Setup, FVG, MSS, OB-retest and zone-age windows adapt to chart-bar duration.
 // - Prior liquidity references use the next suitable reference period (D/W/M/3M/12M).
-indicator("IMPERATOR ICT RECONSTRUCTION v4.2 — MTF LIQUIDITY & NEWS SECOND LEG", shorttitle="IMPERATOR ICT v4.2", overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=300, calc_bars_count=3000)
+indicator("IMPERATOR ICT RECONSTRUCTION v4.2 — MTF LIQUIDITY & NEWS SECOND LEG", shorttitle="IMPv4.2", overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=300, calc_bars_count=3000)
 
 // FIX RE10143: drawings anchored to older bar_index coordinates internally use time[]
 // to convert chart indices into timestamps. The visual calculation window is
