@@ -1,7 +1,7 @@
 //@version=6
-// IMPERATOR ICT RECONSTRUCTION v4.4.2 — NATIVE MTF TIMEFRAMES
-// v4.4.2: M1/M5/M15 layers are native-timeframe-specific on 1m/5m/15m charts by default.
-// Cross-timeframe overlays remain available by one explicit setting; higher-TF charts retain all enabled micro layers.
+// IMPERATOR ICT RECONSTRUCTION v4.4.4 — PATTERN RECOGNITION
+// v4.4.4 adds an independent M1/M5/M15 swing-pattern engine with FORMING, CONFIRMED and ENTRY states.
+// Native M1/M5/M15 micro-signal visibility remains timeframe-specific by default; higher-TF charts retain selected micro layers.
 // Sweep-only events are WATCH warnings; confirmed BUY/SELL labels require the complete sequence.
 // v4.3.8 MTF FIX (retained):
 // - Processes confirmed M1/M5/M15 intrabars while the H1/H4/D1 host candle is still open.
