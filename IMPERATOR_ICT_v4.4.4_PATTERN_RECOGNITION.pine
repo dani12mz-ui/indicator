@@ -2689,7 +2689,7 @@ f_patternIctStates(simple int _resultOffset) =>
                 bool _ascending = _upperFlat and _lowerSlope > 0 and _compressed
                 bool _descending = _lowerFlat and _upperSlope < 0 and _compressed
                 bool _risingWedge = _upperSlope > 0 and _lowerSlope > _upperSlope and (_lowerSlope - _upperSlope) * _patternSpan >= _atrRef * patternMinCompressionATR and _compressed
-                bool _fallingWedge = _upperSlope < 0 and _lowerSlope < _upperSlope and (_upperSlope - _lowerSlope) * _patternSpan >= _atrRef * patternMinCompressionATR and _compressed
+                bool _fallingWedge = _upperSlope < 0 and _lowerSlope > _upperSlope and (_lowerSlope - _upperSlope) * _patternSpan >= _atrRef * patternMinCompressionATR and _compressed
 
                 if _currentRange > 0
                     if _ascending
