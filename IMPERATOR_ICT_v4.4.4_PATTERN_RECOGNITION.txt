@@ -2875,7 +2875,7 @@ f_drawPatternEvent(array<label> _pool, array<int> _lastTimes, int _slot, bool _e
             8 => "RISING WEDGE"
             9 => "FALLING WEDGE"
             => "PRICE PATTERN"
-        string _stateName = _status == 1 ? "FORMING" : _status == 2 ? "CONFIRMED" : "ENTRY"
+        string _stateName = _status == 1 ? "FORMING" : _status == 2 ? "CONFIRMED" : "PATTERN ENTRY"
         string _directionName = _direction == 1 ? "BULL" : _direction == -1 ? "BEAR" : "NEUTRAL"
         string _tag = _stateName + " · " + _patternName + " · " + _tfName + " · " + _directionName
         color _fill = _status == 1 ? color.rgb(165, 112, 32) : _status == 2 ? color.rgb(35, 105, 155) : _direction == 1 ? color.rgb(0, 135, 85) : color.rgb(175, 55, 60)
