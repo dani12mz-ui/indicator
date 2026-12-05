@@ -1366,6 +1366,7 @@ if barstate.islast
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 var bool newsSecondLegMeasuring = false
 var bool newsSecondLegActive = false
+var bool newsSecondLegExpired = false
 var int newsSecondLegMeasureBar = na
 var int newsSecondLegMeasureEndBar = na
 var int newsSecondLegDirection = 0
@@ -1385,6 +1386,7 @@ bool newsSecondLegEventCross = useNewsReaction and enableNewsSecondLeg and timef
 if newsSecondLegEventCross and not na(atr) and atr > 0
     newsSecondLegMeasuring := true
     newsSecondLegActive := false
+    newsSecondLegExpired := false
     newsSecondLegMeasureBar := bar_index
     newsSecondLegMeasureEndBar := na
     newsSecondLegDirection := 0
@@ -1422,7 +1424,10 @@ if newsSecondLegActive and barstate.isconfirmed
     bool newsLegRangeValid = not na(newsLegRange) and newsLegRange > syminfo.mintick * 2
     bool newsLegExpired = newsLegAge > newsSecondLegMaxAgeBars
     bool newsLegInvalid = newsSecondLegDirection == 1 ? close < newsSecondLegImpulseLow : close > newsSecondLegImpulseHigh
-    if newsLegExpired or newsLegInvalid or not newsLegRangeValid
+    if newsLegExpired
+        newsSecondLegExpired := true
+        newsSecondLegActive := false
+    else if newsLegInvalid or not newsLegRangeValid
         newsSecondLegActive := false
     else if newsSecondLegDirection == -1
         float bearPullbackMin = newsSecondLegImpulseLow + newsLegRange * newsSecondLegMinRetrace
@@ -3033,7 +3038,7 @@ string compactNewsText = "NO EVENT SET"
 if not useNewsReaction
     compactNewsText := "TRACKING OFF"
 else if news2Enabled
-    compactNewsText := not array.get(newsStarted, 1) ? (time_close <= news2Time ? "NFP SCHEDULED" : "NFP NOT CAPTURED") : not array.get(newsFinished, 1) ? "NFP MEASURING" : array.get(newsReactionResults, 1)
+    compactNewsText := not array.get(newsStarted, 1) ? (time_close <= news2Time ? "NFP SCHEDULED" : "NFP NOT CAPTURED") : not array.get(newsFinished, 1) ? "NFP MEASURING" : array.get(newsReactionResults, 1) + (newsSecondLegExpired ? " · WINDOW EXPIRED" : newsSecondLegActive ? " · WAIT PULLBACK" : "")
 else if news1Enabled
     compactNewsText := not array.get(newsStarted, 0) ? (time_close <= news1Time ? news1Name + " SCHEDULED" : news1Name + " NOT CAPTURED") : not array.get(newsFinished, 0) ? news1Name + " MEASURING" : array.get(newsReactionResults, 0)
 else if news3Enabled
@@ -3043,7 +3048,7 @@ else if news3Enabled
 // on the side with the stronger confluence score; this does not change entry rules.
 string buyWaitReason = bullSweepActive and not bullMSSFresh ? "MSS" : bullMSSFresh and not bullMSSRetestSeen ? "RETEST" : bullMSSRetestSeen and not bullMSSRetestAccepted ? "RETEST BREAK" : contBullActive and not bullContinuationReady ? "CONT CONFIRM" : bullOBActive and not bullOBRetestConfirmedBase ? "OB RETEST" : useHTFFilter and not htfBuyOK ? "HTF" : useMarketRegimeFilter and rangeRegime ? "RANGE" : useVolumeFilter and not volumeOK ? "VOLUME" : requireFVG and not bullFVGRecent ? "FVG" : useAntiChase and not buyContinuationNotChasing ? "ANTI-CHASE" : useLocationFilter and not buyLocationOK ? "LOCATION" : useOppositeStructureFilter and not buyRoomOK ? "TARGET ROOM" : useConfluenceFilter and buyConfluenceScore < minimumConfirmedConfluenceScore ? "SCORE" : not bullReversalReady and not bullOBRetestConfirmedBase and not bullContinuationReady ? "STRUCTURE" : not reversalBuyRiskOK and not obRetestBuyRiskOK and not continuationBuyRiskOK ? "RISK" : "WAIT"
 string sellWaitReason = bearSweepActive and not bearMSSFresh ? "MSS" : bearMSSFresh and not bearMSSRetestSeen ? "RETEST" : bearMSSRetestSeen and not bearMSSRetestAccepted ? "RETEST BREAK" : contBearActive and not bearContinuationReady ? "CONT CONFIRM" : bearOBActive and not bearOBRetestConfirmedBase ? "OB RETEST" : useHTFFilter and not htfSellOK ? "HTF" : useMarketRegimeFilter and rangeRegime ? "RANGE" : useVolumeFilter and not volumeOK ? "VOLUME" : requireFVG and not bearFVGRecent ? "FVG" : useAntiChase and not sellContinuationNotChasing ? "ANTI-CHASE" : useLocationFilter and not sellLocationOK ? "LOCATION" : useOppositeStructureFilter and not sellRoomOK ? "TARGET ROOM" : useConfluenceFilter and sellConfluenceScore < minimumConfirmedConfluenceScore ? "SCORE" : not bearReversalReady and not bearOBRetestConfirmedBase and not bearContinuationReady ? "STRUCTURE" : not reversalSellRiskOK and not obRetestSellRiskOK and not continuationSellRiskOK ? "RISK" : "WAIT"
-string waitDiagnostic = manualNewsBlackoutActive ? "NEWS BLACKOUT" : not confirmedCooldownOK ? "LOSS COOLDOWN" : not tradePlanAllocationOK ? "PLAN / RISK" : newsSecondLegMeasuring ? "NEWS MEASURING" : newsSecondLegActive ? (newsSecondLegDirection == 1 ? "NEWS BUY PULLBACK" : "NEWS SELL PULLBACK") : buyConfluenceScore >= sellConfluenceScore ? "BUY " + buyWaitReason : "SELL " + sellWaitReason
+string waitDiagnostic = manualNewsBlackoutActive ? "NEWS BLACKOUT" : not confirmedCooldownOK ? "LOSS COOLDOWN" : not tradePlanAllocationOK ? "PLAN / RISK" : newsSecondLegMeasuring ? "NEWS MEASURING" : newsSecondLegActive ? (newsSecondLegDirection == 1 ? "NEWS BUY PULLBACK" : "NEWS SELL PULLBACK") : newsSecondLegExpired ? "NEWS WINDOW EXPIRED" : buyConfluenceScore >= sellConfluenceScore ? "BUY " + buyWaitReason : "SELL " + sellWaitReason
 string compactSignalText = buySignal ? "BUY CONFIRMED ✓" : sellSignal ? "SELL CONFIRMED ✓" : earlyBuySignal ? "BUY WATCH" : earlySellSignal ? "SELL WATCH" : tradeActive ? (tradeDirection == 1 ? "LONG ACTIVE" : "SHORT ACTIVE") : earlyTradeActive ? (earlyDirection == 1 ? "BUY WATCH · SHADOW" : "SELL WATCH · SHADOW") : "WAIT · " + waitDiagnostic
 string compactScoreText = "B " + str.tostring(buyConfluenceScore) + "  /  S " + str.tostring(sellConfluenceScore)
 string compactZonesText = "S " + (srSupportValid ? str.tostring(srSupportCenter, format.mintick) : "—") + "  R " + (srResistanceValid ? str.tostring(srResistanceCenter, format.mintick) : "—") + (bullFVGActive ? "  FVG↑" : bearFVGActive ? "  FVG↓" : "") + (bullOBActive ? "  OB↑" : bearOBActive ? "  OB↓" : "")
