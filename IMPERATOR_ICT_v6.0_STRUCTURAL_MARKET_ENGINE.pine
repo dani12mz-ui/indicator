@@ -422,6 +422,10 @@ if bullOBActive and not na(bullOBBottom) and bullOBBottom < close
     longAnchor := na(longAnchor) ? bullOBBottom : math.max(longAnchor, bullOBBottom)
 if bullReversal and not na(pendingBullSweepLow) and pendingBullSweepLow < close
     longAnchor := na(longAnchor) ? pendingBullSweepLow : math.max(longAnchor, pendingBullSweepLow)
+if bullBreakRetest and not na(lastBullBreakLevel) and lastBullBreakLevel < close
+    longAnchor := na(longAnchor) ? lastBullBreakLevel : math.max(longAnchor, lastBullBreakLevel)
+if bullFVGRetest and not na(bullFVGBottom) and bullFVGBottom < close
+    longAnchor := na(longAnchor) ? bullFVGBottom : math.max(longAnchor, bullFVGBottom)
 float longStopCandidate = na(longAnchor) ? close - atr * fallbackStopAtr : longAnchor - atr * stopBufferAtr
 float longRiskCandidate = close - longStopCandidate
 bool longRiskValid = not na(longStopCandidate) and longStopCandidate < close and longRiskCandidate > syminfo.mintick and longRiskCandidate <= atr * maximumStopAtr
@@ -433,6 +437,10 @@ if bearOBActive and not na(bearOBTop) and bearOBTop > close
     shortAnchor := na(shortAnchor) ? bearOBTop : math.min(shortAnchor, bearOBTop)
 if bearReversal and not na(pendingBearSweepHigh) and pendingBearSweepHigh > close
     shortAnchor := na(shortAnchor) ? pendingBearSweepHigh : math.min(shortAnchor, pendingBearSweepHigh)
+if bearBreakRetest and not na(lastBearBreakLevel) and lastBearBreakLevel > close
+    shortAnchor := na(shortAnchor) ? lastBearBreakLevel : math.min(shortAnchor, lastBearBreakLevel)
+if bearFVGRetest and not na(bearFVGTop) and bearFVGTop > close
+    shortAnchor := na(shortAnchor) ? bearFVGTop : math.min(shortAnchor, bearFVGTop)
 float shortStopCandidate = na(shortAnchor) ? close + atr * fallbackStopAtr : shortAnchor + atr * stopBufferAtr
 float shortRiskCandidate = shortStopCandidate - close
 bool shortRiskValid = not na(shortStopCandidate) and shortStopCandidate > close and shortRiskCandidate > syminfo.mintick and shortRiskCandidate <= atr * maximumStopAtr
@@ -449,15 +457,17 @@ if equalLowActive and not equalLowSwept and not na(equalLowLevel) and equalLowLe
 if not na(lastExternalLow) and lastExternalLow < close and (na(nearestBearLiquidity) or lastExternalLow > nearestBearLiquidity)
     nearestBearLiquidity := lastExternalLow
 
+float tp2FloorR = math.max(tp2R, tp1R + 0.5)
+float tp3FloorR = math.max(tp3R, tp2FloorR + 0.5)
 float longTP1Candidate = close + longRiskCandidate * tp1R
-float longTP2Fallback = close + longRiskCandidate * tp2R
+float longTP2Fallback = close + longRiskCandidate * tp2FloorR
 float longTP2Candidate = not na(nearestBullLiquidity) and nearestBullLiquidity > close + longRiskCandidate * (tp1R + 0.25) and nearestBullLiquidity < longTP2Fallback + longRiskCandidate * 0.8 ? nearestBullLiquidity : longTP2Fallback
-float longTP3Candidate = math.max(close + longRiskCandidate * tp3R, longTP2Candidate + longRiskCandidate * 0.5)
+float longTP3Candidate = math.max(close + longRiskCandidate * tp3FloorR, longTP2Candidate + longRiskCandidate * 0.5)
 
 float shortTP1Candidate = close - shortRiskCandidate * tp1R
-float shortTP2Fallback = close - shortRiskCandidate * tp2R
+float shortTP2Fallback = close - shortRiskCandidate * tp2FloorR
 float shortTP2Candidate = not na(nearestBearLiquidity) and nearestBearLiquidity < close - shortRiskCandidate * (tp1R + 0.25) and nearestBearLiquidity > shortTP2Fallback - shortRiskCandidate * 0.8 ? nearestBearLiquidity : shortTP2Fallback
-float shortTP3Candidate = math.min(close - shortRiskCandidate * tp3R, shortTP2Candidate - shortRiskCandidate * 0.5)
+float shortTP3Candidate = math.min(close - shortRiskCandidate * tp3FloorR, shortTP2Candidate - shortRiskCandidate * 0.5)
 
 //-----------------------------------------------------------------------------
 // 11. SINGLE AUTHORIZATION GATE — SAME CONDITIONS FOR SIGNALS AND DIAGNOSTICS
