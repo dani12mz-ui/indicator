@@ -1036,6 +1036,7 @@ sellRoomOK := not useOppositeStructureFilter or na(sellRoom) or sellRoom >= atr 
 var int swingStructureBias = 0
 var int lastSwingStructureBar = na
 var int lastSwingStructureCode = 0
+var float lastSwingStructureLevel = na
 bool bullSwingBreakEvent = barstate.isconfirmed and not na(obReferenceSwingHigh) and close > obReferenceSwingHigh and close[1] <= obReferenceSwingHigh
 bool bearSwingBreakEvent = barstate.isconfirmed and not na(obReferenceSwingLow) and close < obReferenceSwingLow and close[1] >= obReferenceSwingLow
 bool bullCHoCHEvent = bullSwingBreakEvent and not bearSwingBreakEvent and swingStructureBias == -1
@@ -1046,10 +1047,12 @@ if bullSwingBreakEvent and not bearSwingBreakEvent
     swingStructureBias := 1
     lastSwingStructureBar := bar_index
     lastSwingStructureCode := bullCHoCHEvent ? 2 : 1
+    lastSwingStructureLevel := obReferenceSwingHigh
 else if bearSwingBreakEvent and not bullSwingBreakEvent
     swingStructureBias := -1
     lastSwingStructureBar := bar_index
     lastSwingStructureCode := bearCHoCHEvent ? -2 : -1
+    lastSwingStructureLevel := obReferenceSwingLow
 bool bullStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode > 0
 bool bearStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode < 0
 string swingStructureStatus = bullStructureFresh ? (lastSwingStructureCode == 2 ? "BULL CHoCH" : "BULL BOS") : bearStructureFresh ? (lastSwingStructureCode == -2 ? "BEAR CHoCH" : "BEAR BOS") : swingStructureBias == 1 ? "BULL BIAS" : swingStructureBias == -1 ? "BEAR BIAS" : "UNSET"
@@ -2954,6 +2957,7 @@ plot(showEMAs ? emaSlow : na, "EMA Slow", color=color.blue, linewidth=2, display
 // MARKET STRUCTURE LEVELS — last confirmed pivot steps, not developing/unconfirmed swings.
 plot(showSwingLevels ? lastSwingHigh : na, "LAST CONFIRMED SWING HIGH", color=color.new(color.red, 22), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
 plot(showSwingLevels ? lastSwingLow : na, "LAST CONFIRMED SWING LOW", color=color.new(color.lime, 22), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showStructureMarkers and not na(lastSwingStructureLevel) and not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars ? lastSwingStructureLevel : na, "LAST BOS / CHoCH LEVEL", color=color.new(color.aqua, 12), linewidth=2, style=plot.style_linebr, display=display.all - display.status_line)
 
 // ACTIVE TRADE PLAN — continuous while the simulated position is active.
 // Stop line follows break-even and runner trailing updates.
@@ -2978,6 +2982,10 @@ var label activeStopLevelLabel = na
 var label activeTP1LevelLabel = na
 var label activeTP2LevelLabel = na
 var label activeTP3LevelLabel = na
+var label resistancePriceLabel = na
+var label supportPriceLabel = na
+var label demandOBPriceLabel = na
+var label supplyOBPriceLabel = na
 if barstate.islast
     if showConfirmedLevels and tradeActive
         activeEntryLevelLabel := f_updateActiveLevelLabel(activeEntryLevelLabel, bar_index + 2, entryPrice, "ENTRY  " + str.tostring(entryPrice, format.mintick), color.rgb(65, 75, 90))
@@ -3001,6 +3009,30 @@ if barstate.islast
         if not na(activeTP3LevelLabel)
             label.delete(activeTP3LevelLabel)
             activeTP3LevelLabel := na
+    if showSRZones and srResistanceValid
+        resistancePriceLabel := f_updateActiveLevelLabel(resistancePriceLabel, bar_index + 5, srResistanceCenter, "RESISTANCE  " + str.tostring(srResistanceCenter, format.mintick), color.rgb(145, 55, 65))
+    else if not na(resistancePriceLabel)
+        label.delete(resistancePriceLabel)
+        resistancePriceLabel := na
+    if showSRZones and srSupportValid
+        supportPriceLabel := f_updateActiveLevelLabel(supportPriceLabel, bar_index + 5, srSupportCenter, "SUPPORT  " + str.tostring(srSupportCenter, format.mintick), color.rgb(20, 120, 90))
+    else if not na(supportPriceLabel)
+        label.delete(supportPriceLabel)
+        supportPriceLabel := na
+    if showOrderBlocks and bullOBActive
+        float demandOBMid = math.avg(bullOBTop, bullOBBottom)
+        string demandOBText = "DEMAND OB  " + str.tostring(bullOBBottom, format.mintick) + " – " + str.tostring(bullOBTop, format.mintick)
+        demandOBPriceLabel := f_updateActiveLevelLabel(demandOBPriceLabel, bar_index + 5, demandOBMid, demandOBText, color.rgb(20, 120, 90))
+    else if not na(demandOBPriceLabel)
+        label.delete(demandOBPriceLabel)
+        demandOBPriceLabel := na
+    if showOrderBlocks and bearOBActive
+        float supplyOBMid = math.avg(bearOBTop, bearOBBottom)
+        string supplyOBText = "SUPPLY OB  " + str.tostring(bearOBBottom, format.mintick) + " – " + str.tostring(bearOBTop, format.mintick)
+        supplyOBPriceLabel := f_updateActiveLevelLabel(supplyOBPriceLabel, bar_index + 5, supplyOBMid, supplyOBText, color.rgb(160, 55, 65))
+    else if not na(supplyOBPriceLabel)
+        label.delete(supplyOBPriceLabel)
+        supplyOBPriceLabel := na
 plot(buyConfluenceScore, "BUY Confluence Score · 0–100", display=display.data_window)
 plot(sellConfluenceScore, "SELL Confluence Score · 0–100", display=display.data_window)
 plot(marketRegimeCode, "Market Regime Code", display=display.data_window)
