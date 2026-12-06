@@ -190,9 +190,9 @@ string G10 = "09 · VISUAL SETTINGS"
 string displayPreset = input.string("CLEAN PRO", "Chart display preset", options=["CLEAN PRO", "FULL ANALYSIS"], group=G10, display=display.none)
 string dashboardPositionInput = input.string("Top Right", "Dashboard position", options=["Top Right", "Top Left", "Bottom Right", "Bottom Left"], group=G10, display=display.none)
 bool showEarlySignals = input.bool(true, "Track EARLY signals", group=G10, display=display.none)
-bool showEarlyMarkerBoxes = input.bool(true, "Display EARLY BUY / SELL tags", group=G10, display=display.none)
+bool showEarlyMarkerBoxes = input.bool(false, "Display EARLY BUY / SELL tags", group=G10, display=display.none)
 bool showTradeOutcomeLabels = input.bool(false, "Display TP / SL / runner result labels", group=G10, display=display.none)
-bool showSignalBoxes = input.bool(true, "Display CONFIRMED tags", group=G10, display=display.none)
+bool showSignalBoxes = input.bool(true, "Display CONFIRMED BUY / SELL markers", group=G10, display=display.none)
 bool showDashboard = input.bool(true, "Show decision dashboard", group=G10, display=display.none)
 bool showFVGBoxes = input.bool(false, "Show active unfilled FVG zones", group=G10, display=display.none)
 bool showLiquidity = input.bool(false, "Show liquidity sweep markers (Full Analysis)", group=G10, display=display.none)
@@ -221,10 +221,10 @@ int chartBarMs = int(nz(timeframe.in_seconds(timeframe.period), 60.0) * 1000.0)
 // 10 · ICT ORDER BLOCK ZONES
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string G11 = "10 · ICT ORDER BLOCK ZONES"
-bool showOrderBlocks = input.bool(false, "Show confirmed Order Blocks", group=G11, display=display.none)
+bool showOrderBlocks = input.bool(true, "Show confirmed Order Blocks", group=G11, display=display.none)
 int obLookback = input.int(8, "Search last opposite candle · bars", minval=2, maxval=30, group=G11, display=display.none)
 string obBoundaryMode = input.string("Full candle", "Order Block boundaries", options=["Full candle", "Body only"], group=G11, display=display.none)
-bool showMitigatedOBs = input.bool(false, "Keep mitigated zones visible", group=G11, display=display.none)
+bool showMitigatedOBs = input.bool(true, "Keep mitigated zones visible", group=G11, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 11 · INTELLIGENCE CORE
@@ -272,7 +272,7 @@ int trendStateMaxBars = input.int(120, "Maximum tracked bars after breakout", mi
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string G14 = "13 · DYNAMIC SUPPORT / RESISTANCE"
 bool useSRConfluence = input.bool(true, "Include S/R context in quality score", group=G14, display=display.none)
-bool showSRZones = input.bool(false, "Display dynamic support / resistance zones", group=G14, display=display.none)
+bool showSRZones = input.bool(true, "Display dynamic support / resistance zones", group=G14, display=display.none)
 bool useSRRoomFilter = input.bool(false, "Include active S/R zones in target-room check", group=G14, display=display.none)
 float srZoneWidthATR = input.float(0.25, "Zone half-width · ATR", minval=0.05, maxval=1.0, step=0.05, group=G14, display=display.none)
 int srMaxAgeBars = input.int(400, "Maximum zone age · chart bars", minval=50, maxval=2000, group=G14, display=display.none)
@@ -293,7 +293,10 @@ bool useStructureBreakConfluence = input.bool(true, "Include fresh BOS / CHoCH i
 int structureFreshBars = input.int(10, "BOS / CHoCH validity · bars", minval=2, maxval=50, group=G16, display=display.none)
 bool requireSwingBOSForContinuation = input.bool(true, "Require fresh swing BOS / CHoCH for continuation", group=G16, display=display.none)
 bool requireSRReactionForReversal = input.bool(false, "Optional: require recent S/R rejection for reversals", group=G16, display=display.none)
-bool showStructureMarkers = input.bool(false, "Show BOS / CHoCH chart markers", group=G16, display=display.none)
+bool showStructureMarkers = input.bool(true, "Show BOS / CHoCH chart markers", group=G16, display=display.none)
+bool showSwingLabels = input.bool(true, "Mark confirmed HH / HL / LH / LL swings", group=G16, display=display.none)
+bool showSwingLevels = input.bool(true, "Plot latest confirmed swing high / low", group=G16, display=display.none)
+int maxSwingLabels = input.int(24, "Maximum visible swing labels", minval=6, maxval=60, group=G16, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 16 · SESSION INTELLIGENCE
@@ -312,11 +315,11 @@ string newYorkSessionInput = input.session("0830-1100", "New York killzone", gro
 // No M1/M5/M15 overlays are drawn on a different or higher timeframe.
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string G18 = "17 · M1 / M5 / M15 MICRO SIGNAL LAYERS"
-bool enableMTFLayers = input.bool(true, "Enable MTF micro-signal zones", group=G18, display=display.none)
+bool enableMTFLayers = input.bool(false, "Enable MTF micro-signal zones", group=G18, display=display.none)
 bool showM1Layer = input.bool(true, "Show M1 signals", group=G18, display=display.none)
 bool showM5Layer = input.bool(true, "Show M5 signals", group=G18, display=display.none)
 bool showM15Layer = input.bool(true, "Show M15 signals", group=G18, display=display.none)
-bool showMTFEarly = input.bool(true, "Show WATCH ⚡ sweep warnings (not entries)", group=G18, display=display.none)
+bool showMTFEarly = input.bool(false, "Show WATCH ⚡ sweep warnings (not entries)", group=G18, display=display.none)
 bool showMTFAgrade = input.bool(true, "Show A-GRADE ★★ zones", group=G18, display=display.none)
 int mtfPivotLength = input.int(3, "MTF confirmed swing length", minval=2, maxval=8, group=G18, display=display.none)
 int mtfConfirmWindow = input.int(8, "Bars allowed from sweep to MSS", minval=2, maxval=20, group=G18, display=display.none)
@@ -327,8 +330,8 @@ float mtfZoneHeightATR = input.float(0.24, "MTF zone height · ATR", minval=0.10
 int mtfMaxVisibleZones = input.int(8, "Maximum visible MTF zones", minval=4, maxval=80, group=G18, display=display.none)
 
 string G19 = "18 · CHART PATTERN RECOGNITION"
-bool enablePatternEngine = input.bool(true, "Enable M1 / M5 / M15 pattern recognition", group=G19, display=display.none)
-bool showPatternForming = input.bool(true, "Show FORMING candidates", group=G19, display=display.none)
+bool enablePatternEngine = input.bool(false, "Enable M1 / M5 / M15 pattern recognition", group=G19, display=display.none)
+bool showPatternForming = input.bool(false, "Show FORMING candidates", group=G19, display=display.none)
 bool showPatternConfirmed = input.bool(true, "Show CONFIRMED breakouts", group=G19, display=display.none)
 bool showPatternEntry = input.bool(true, "Show ENTRY after retest acceptance", group=G19, display=display.none)
 int patternPivotLength = input.int(3, "Pattern swing confirmation", minval=2, maxval=8, group=G19, display=display.none)
@@ -336,7 +339,7 @@ float patternToleranceATR = input.float(0.55, "Equal high / low tolerance · ATR
 float patternMinHeadATR = input.float(0.40, "Head clearance · ATR", minval=0.15, maxval=1.50, step=0.05, group=G19, display=display.none)
 float patternMinBreakBodyATR = input.float(0.30, "Breakout body · ATR", minval=0.10, maxval=1.50, step=0.05, group=G19, display=display.none)
 float patternMinCompressionATR = input.float(0.12, "Minimum range compression · ATR", minval=0.03, maxval=1.00, step=0.03, group=G19, display=display.none)
-int patternMaxVisibleLabels = input.int(12, "Maximum visible pattern labels", minval=3, maxval=60, group=G19, display=display.none)
+int patternMaxVisibleLabels = input.int(6, "Maximum visible pattern labels", minval=3, maxval=60, group=G19, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // CORE INDICATORS
@@ -794,6 +797,21 @@ if not na(pivotHigh)
 if not na(pivotLow)
     previousSwingLow := lastSwingLow
     lastSwingLow := pivotLow
+
+// CONFIRMED SWING CLASSIFICATION — pivots are labelled only after right-side confirmation.
+// HH/LH describe highs; HL/LL describe lows. EQH/EQL mark near-equal liquidity pools.
+var array<label> swingStructureLabelPool = array.new<label>()
+float swingPivotATR = nz(atr[pivotLen], atr)
+if showSwingLabels and barstate.isconfirmed and allowHistoricalDrawings and not na(pivotHigh)
+    string swingHighTag = na(previousSwingHigh) ? "SH" : math.abs(pivotHigh - previousSwingHigh) <= swingPivotATR * equalToleranceATR ? "EQH" : pivotHigh > previousSwingHigh ? "HH" : "LH"
+    label swingHighLabel = label.new(x=bar_index - pivotLen, y=pivotHigh, text=swingHighTag, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.rgb(175, 55, 65), 12), textcolor=color.white, size=size.tiny, force_overlay=true)
+    array.push(swingStructureLabelPool, swingHighLabel)
+if showSwingLabels and barstate.isconfirmed and allowHistoricalDrawings and not na(pivotLow)
+    string swingLowTag = na(previousSwingLow) ? "SL" : math.abs(pivotLow - previousSwingLow) <= swingPivotATR * equalToleranceATR ? "EQL" : pivotLow > previousSwingLow ? "HL" : "LL"
+    label swingLowLabel = label.new(x=bar_index - pivotLen, y=pivotLow, text=swingLowTag, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_up, color=color.new(color.rgb(25, 135, 95), 12), textcolor=color.white, size=size.tiny, force_overlay=true)
+    array.push(swingStructureLabelPool, swingLowLabel)
+while array.size(swingStructureLabelPool) > maxSwingLabels
+    label.delete(array.shift(swingStructureLabelPool))
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // DYNAMIC MULTI-ZONE SUPPORT / RESISTANCE ENGINE
@@ -2099,22 +2117,15 @@ if buySignal
     worstAdversePrice := low
 
     if showSignalBoxes and allowHistoricalDrawings
-        float confirmedBuyZoneHeight = math.max(atr * visualZoneTagHeightATR, syminfo.mintick * 16)
-        string confirmedBuyZoneText = newsSecondLegBuyReady ? (buyAGrade ? "★★ BUY ICT A · NEWS\n" + newsSecondLegEventName : "NEWS 2nd LEG BUY\n" + newsSecondLegEventName) : buyAGrade ? "★★ BUY ICT A" : "BUY ICT CONFIRMED"
-        color confirmedBuyZoneColor = buyAGrade ? color.rgb(205, 155, 35) : newsSecondLegBuyReady ? color.rgb(55, 115, 150) : color.rgb(185, 200, 205)
-        color confirmedBuyZoneTextColor = buyAGrade ? color.rgb(45, 35, 10) : newsSecondLegBuyReady ? color.white : color.rgb(35, 45, 55)
-        box.new(left=time, top=low + confirmedBuyZoneHeight * 0.16, right=time + chartBarMs * signalBoxBars, bottom=low - confirmedBuyZoneHeight * 0.58, xloc=xloc.bar_time, border_color=confirmedBuyZoneColor, border_width=buyAGrade ? 2 : 1, bgcolor=color.new(confirmedBuyZoneColor, buyAGrade ? 12 : 24), text=confirmedBuyZoneText, text_color=confirmedBuyZoneTextColor, text_size=compactSignalFont, text_halign=text.align_center, text_valign=text.align_center, force_overlay=true)
+        string confirmedBuyTag = newsSecondLegBuyReady ? "BUY ✓ · NEWS" : buyAGrade ? "BUY A-GRADE ✓" : "BUY CONFIRMED ✓"
+        color confirmedBuyColor = buyAGrade ? color.rgb(195, 145, 30) : color.rgb(20, 135, 90)
+        label.new(x=time, y=low - math.max(atr * 0.18, syminfo.mintick * 12), text=confirmedBuyTag, xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_up, color=confirmedBuyColor, textcolor=color.white, size=signalFont, force_overlay=true)
     if showConfirmedLevels and allowHistoricalDrawings
         line.new(time, entryPrice, time + chartBarMs * levelBars, entryPrice, xloc=xloc.bar_time, color=color.white, width=2, force_overlay=true)
         line.new(time, stopPrice, time + chartBarMs * levelBars, stopPrice, xloc=xloc.bar_time, color=color.red, width=2, force_overlay=true)
         line.new(time, tp1Price, time + chartBarMs * levelBars, tp1Price, xloc=xloc.bar_time, color=color.new(color.lime, 15), width=1, force_overlay=true)
         line.new(time, tp2Price, time + chartBarMs * levelBars, tp2Price, xloc=xloc.bar_time, color=color.new(color.lime, 5), width=2, force_overlay=true)
         line.new(time, tp3Price, time + chartBarMs * levelBars, tp3Price, xloc=xloc.bar_time, color=color.lime, width=2, force_overlay=true)
-        label.new(time + chartBarMs * 3, entryPrice, "ENTRY  " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(65, 75, 90), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, stopPrice, "SL  " + str.tostring(stopPrice, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.red, textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp1Price, "TP1  " + str.tostring(tp1Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(30, 140, 100), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp2Price, "TP2  " + str.tostring(tp2Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(25, 155, 110), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp3Price, "TP3  " + str.tostring(tp3Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.green, textcolor=color.white, size=detailFont, force_overlay=true)
     bullSweepActive := false
     bullMSSActive := false
     bullMSSRetestSeen := false
@@ -2171,22 +2182,15 @@ if sellSignal
     worstAdversePrice := high
 
     if showSignalBoxes and allowHistoricalDrawings
-        float confirmedSellZoneHeight = math.max(atr * visualZoneTagHeightATR, syminfo.mintick * 16)
-        string confirmedSellZoneText = newsSecondLegSellReady ? (sellAGrade ? "★★ SELL ICT A · NEWS\n" + newsSecondLegEventName : "NEWS 2nd LEG SELL\n" + newsSecondLegEventName) : sellAGrade ? "★★ SELL ICT A" : "SELL ICT CONFIRMED"
-        color confirmedSellZoneColor = sellAGrade ? color.rgb(205, 155, 35) : newsSecondLegSellReady ? color.rgb(150, 85, 90) : color.rgb(205, 185, 188)
-        color confirmedSellZoneTextColor = sellAGrade ? color.rgb(45, 35, 10) : newsSecondLegSellReady ? color.white : color.rgb(60, 35, 40)
-        box.new(left=time, top=high + confirmedSellZoneHeight * 0.58, right=time + chartBarMs * signalBoxBars, bottom=high - confirmedSellZoneHeight * 0.16, xloc=xloc.bar_time, border_color=confirmedSellZoneColor, border_width=sellAGrade ? 2 : 1, bgcolor=color.new(confirmedSellZoneColor, sellAGrade ? 12 : 24), text=confirmedSellZoneText, text_color=confirmedSellZoneTextColor, text_size=compactSignalFont, text_halign=text.align_center, text_valign=text.align_center, force_overlay=true)
+        string confirmedSellTag = newsSecondLegSellReady ? "SELL ✓ · NEWS" : sellAGrade ? "SELL A-GRADE ✓" : "SELL CONFIRMED ✓"
+        color confirmedSellColor = sellAGrade ? color.rgb(195, 145, 30) : color.rgb(175, 45, 55)
+        label.new(x=time, y=high + math.max(atr * 0.18, syminfo.mintick * 12), text=confirmedSellTag, xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_down, color=confirmedSellColor, textcolor=color.white, size=signalFont, force_overlay=true)
     if showConfirmedLevels and allowHistoricalDrawings
         line.new(time, entryPrice, time + chartBarMs * levelBars, entryPrice, xloc=xloc.bar_time, color=color.white, width=2, force_overlay=true)
         line.new(time, stopPrice, time + chartBarMs * levelBars, stopPrice, xloc=xloc.bar_time, color=color.red, width=2, force_overlay=true)
         line.new(time, tp1Price, time + chartBarMs * levelBars, tp1Price, xloc=xloc.bar_time, color=color.new(color.lime, 15), width=1, force_overlay=true)
         line.new(time, tp2Price, time + chartBarMs * levelBars, tp2Price, xloc=xloc.bar_time, color=color.new(color.lime, 5), width=2, force_overlay=true)
         line.new(time, tp3Price, time + chartBarMs * levelBars, tp3Price, xloc=xloc.bar_time, color=color.lime, width=2, force_overlay=true)
-        label.new(time + chartBarMs * 3, entryPrice, "ENTRY  " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(65, 75, 90), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, stopPrice, "SL  " + str.tostring(stopPrice, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.red, textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp1Price, "TP1  " + str.tostring(tp1Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(30, 140, 100), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp2Price, "TP2  " + str.tostring(tp2Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.rgb(25, 155, 110), textcolor=color.white, size=detailFont, force_overlay=true)
-        label.new(time + chartBarMs * 3, tp3Price, "TP3  " + str.tostring(tp3Price, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.green, textcolor=color.white, size=detailFont, force_overlay=true)
     bearSweepActive := false
     bearMSSActive := false
     bearMSSRetestSeen := false
@@ -2946,17 +2950,68 @@ if not cleanChartPreset and showLiquidity and bearSweep and allowHistoricalDrawi
 
 plot(showEMAs ? emaFast : na, "EMA Fast", color=color.orange, linewidth=2, display=display.all - display.status_line)
 plot(showEMAs ? emaSlow : na, "EMA Slow", color=color.blue, linewidth=2, display=display.all - display.status_line)
+
+// MARKET STRUCTURE LEVELS — last confirmed pivot steps, not developing/unconfirmed swings.
+plot(showSwingLevels ? lastSwingHigh : na, "LAST CONFIRMED SWING HIGH", color=color.new(color.red, 22), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showSwingLevels ? lastSwingLow : na, "LAST CONFIRMED SWING LOW", color=color.new(color.lime, 22), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
+
+// ACTIVE TRADE PLAN — continuous while the simulated position is active.
+// Stop line follows break-even and runner trailing updates.
+plot(showConfirmedLevels and tradeActive ? entryPrice : na, "ACTIVE ENTRY", color=color.white, linewidth=2, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showConfirmedLevels and tradeActive ? stopPrice : na, "ACTIVE STOP / BE", color=color.red, linewidth=2, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showConfirmedLevels and tradeActive ? tp1Price : na, "ACTIVE TP1", color=color.new(color.lime, 35), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showConfirmedLevels and tradeActive ? tp2Price : na, "ACTIVE TP2", color=color.new(color.lime, 18), linewidth=1, style=plot.style_linebr, display=display.all - display.status_line)
+plot(showConfirmedLevels and tradeActive ? tp3Price : na, "ACTIVE TP3", color=color.lime, linewidth=2, style=plot.style_linebr, display=display.all - display.status_line)
+
+f_updateActiveLevelLabel(label _id, int _x, float _y, string _caption, color _background) =>
+    label _out = _id
+    if na(_out)
+        _out := label.new(x=_x, y=_y, text=_caption, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_left, color=_background, textcolor=color.white, size=detailFont, force_overlay=true)
+    else
+        label.set_xy(_out, _x, _y)
+        label.set_text(_out, _caption)
+        label.set_color(_out, _background)
+    _out
+
+var label activeEntryLevelLabel = na
+var label activeStopLevelLabel = na
+var label activeTP1LevelLabel = na
+var label activeTP2LevelLabel = na
+var label activeTP3LevelLabel = na
+if barstate.islast
+    if showConfirmedLevels and tradeActive
+        activeEntryLevelLabel := f_updateActiveLevelLabel(activeEntryLevelLabel, bar_index + 2, entryPrice, "ENTRY  " + str.tostring(entryPrice, format.mintick), color.rgb(65, 75, 90))
+        activeStopLevelLabel := f_updateActiveLevelLabel(activeStopLevelLabel, bar_index + 2, stopPrice, (breakEvenActive ? "BE / SL  " : "SL  ") + str.tostring(stopPrice, format.mintick), color.rgb(180, 45, 55))
+        activeTP1LevelLabel := f_updateActiveLevelLabel(activeTP1LevelLabel, bar_index + 2, tp1Price, "TP1  " + str.tostring(tp1Price, format.mintick), color.rgb(25, 125, 90))
+        activeTP2LevelLabel := f_updateActiveLevelLabel(activeTP2LevelLabel, bar_index + 2, tp2Price, "TP2  " + str.tostring(tp2Price, format.mintick), color.rgb(20, 145, 100))
+        activeTP3LevelLabel := f_updateActiveLevelLabel(activeTP3LevelLabel, bar_index + 2, tp3Price, "TP3  " + str.tostring(tp3Price, format.mintick), color.rgb(15, 155, 95))
+    else
+        if not na(activeEntryLevelLabel)
+            label.delete(activeEntryLevelLabel)
+            activeEntryLevelLabel := na
+        if not na(activeStopLevelLabel)
+            label.delete(activeStopLevelLabel)
+            activeStopLevelLabel := na
+        if not na(activeTP1LevelLabel)
+            label.delete(activeTP1LevelLabel)
+            activeTP1LevelLabel := na
+        if not na(activeTP2LevelLabel)
+            label.delete(activeTP2LevelLabel)
+            activeTP2LevelLabel := na
+        if not na(activeTP3LevelLabel)
+            label.delete(activeTP3LevelLabel)
+            activeTP3LevelLabel := na
 plot(buyConfluenceScore, "BUY Confluence Score · 0–100", display=display.data_window)
 plot(sellConfluenceScore, "SELL Confluence Score · 0–100", display=display.data_window)
 plot(marketRegimeCode, "Market Regime Code", display=display.data_window)
 
-if showStructureMarkers and not cleanChartPreset and bullCHoCHEvent and allowHistoricalDrawings
+if showStructureMarkers and bullCHoCHEvent and allowHistoricalDrawings
     label.new(time, low - chartMarkerOffset * 1.1, "CHoCH", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_up, color=color.rgb(20, 145, 105), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bearCHoCHEvent and allowHistoricalDrawings
+if showStructureMarkers and bearCHoCHEvent and allowHistoricalDrawings
     label.new(time, high + chartMarkerOffset * 1.1, "CHoCH", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_down, color=color.rgb(180, 55, 65), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bullBOSEvent and allowHistoricalDrawings
+if showStructureMarkers and bullBOSEvent and allowHistoricalDrawings
     label.new(time, low - chartMarkerOffset * 1.1, "BOS", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_up, color=color.rgb(35, 115, 145), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bearBOSEvent and allowHistoricalDrawings
+if showStructureMarkers and bearBOSEvent and allowHistoricalDrawings
     label.new(time, high + chartMarkerOffset * 1.1, "BOS", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_down, color=color.rgb(145, 85, 100), textcolor=color.white, size=markerFont, force_overlay=true)
 
 if not cleanChartPreset and showTrendCatcherMarkers and trendBullFormingEvent and allowHistoricalDrawings
@@ -3066,7 +3121,7 @@ string chartTfDisplay = timeframe.isseconds ? "S" + str.tostring(timeframe.multi
 string higherTFDisplay = na(requestedHTFSeconds) ? "N/A" : requestedHTFSeconds < 60 ? str.tostring(int(requestedHTFSeconds)) + "s" : requestedHTFSeconds < 3600 ? "M" + str.tostring(int(requestedHTFSeconds / 60)) : requestedHTFSeconds < 86400 ? "H" + str.tostring(int(requestedHTFSeconds / 3600)) : requestedHTFSeconds < 604800 ? "D" + str.tostring(int(requestedHTFSeconds / 86400)) : requestedHTFSeconds < 2592000 ? "W" + str.tostring(int(requestedHTFSeconds / 604800)) : str.tostring(int(requestedHTFSeconds / 2592000)) + "M"
 string compactTrendText = (trendBull ? "UP ↑" : trendBear ? "DOWN ↓" : localBull ? "UP PB" : localBear ? "DOWN PB" : "NEUTRAL") + (htfIsValid ? " · " + higherTFDisplay + (htfBull ? " ↑" : htfBear ? " ↓" : " =") : " · HTF N/A")
 string compactMarketText = unifiedMarketStateText + " · ADX " + str.tostring(adx, "#.0")
-string compactStructureText = bullMSSFresh ? "BULL MSS" : bearMSSFresh ? "BEAR MSS" : bullSweepActive ? "BULL SWEEP" : bearSweepActive ? "BEAR SWEEP" : bullStructureFresh ? "BULL BOS / CHoCH" : bearStructureFresh ? "BEAR BOS / CHoCH" : bullOBActive ? "DEMAND OB" : bearOBActive ? "SUPPLY OB" : "NO FRESH BREAK"
+string compactStructureText = (bullMSSFresh ? "BULL MSS" : bearMSSFresh ? "BEAR MSS" : bullSweepActive ? "BULL SWEEP" : bearSweepActive ? "BEAR SWEEP" : bullStructureFresh ? "BULL BOS / CHoCH" : bearStructureFresh ? "BEAR BOS / CHoCH" : bullOBActive ? "DEMAND OB" : bearOBActive ? "SUPPLY OB" : "NO FRESH BREAK") + " · " + swingStructureStatus
 // NEWS status is explicit: the user can see whether the manual event was configured,
 // captured on the chart, measured, or missed because the loaded history starts too late.
 string compactNewsText = "NO EVENT SET"
