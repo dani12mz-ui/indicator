@@ -291,7 +291,7 @@ bool useAutoTimeframeProfile = input.bool(true, "Adapt setup windows to every ch
 string G16 = "15 · SNIPER STRUCTURE ENGINE"
 bool useStructureBreakConfluence = input.bool(true, "Include fresh BOS / CHoCH in confluence", group=G16, display=display.none)
 int structureFreshBars = input.int(10, "BOS / CHoCH validity · bars", minval=2, maxval=50, group=G16, display=display.none)
-bool requireSwingBOSForContinuation = input.bool(true, "Require fresh swing BOS / CHoCH for continuation", group=G16, display=display.none)
+bool requireSwingBOSForContinuation = input.bool(true, "Require valid directional structure bias for continuation", group=G16, display=display.none)
 bool requireSRReactionForReversal = input.bool(false, "Optional: require recent S/R rejection for reversals", group=G16, display=display.none)
 bool showStructureMarkers = input.bool(true, "Show BOS / CHoCH chart markers", group=G16, display=display.none)
 bool showSwingLabels = input.bool(true, "Mark confirmed HH / HL / LH / LL swings", group=G16, display=display.none)
@@ -1055,6 +1055,10 @@ else if bearSwingBreakEvent and not bullSwingBreakEvent
     lastSwingStructureLevel := obReferenceSwingLow
 bool bullStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode > 0
 bool bearStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode < 0
+bool bullishSwingSequence = not na(lastSwingHigh) and not na(previousSwingHigh) and not na(lastSwingLow) and not na(previousSwingLow) and lastSwingHigh > previousSwingHigh and lastSwingLow > previousSwingLow
+bool bearishSwingSequence = not na(lastSwingHigh) and not na(previousSwingHigh) and not na(lastSwingLow) and not na(previousSwingLow) and lastSwingHigh < previousSwingHigh and lastSwingLow < previousSwingLow
+bool bullishStructureState = swingStructureBias == 1 or bullishSwingSequence
+bool bearishStructureState = swingStructureBias == -1 or bearishSwingSequence
 string swingStructureStatus = bullStructureFresh ? (lastSwingStructureCode == 2 ? "BULL CHoCH" : "BULL BOS") : bearStructureFresh ? (lastSwingStructureCode == -2 ? "BEAR CHoCH" : "BEAR BOS") : swingStructureBias == 1 ? "BULL BIAS" : swingStructureBias == -1 ? "BEAR BIAS" : "UNSET"
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1361,10 +1365,10 @@ bool bearReversalReady = bearSweepActive and bearMSSFresh and bearMSSRetestAccep
 // Trend = directional structure + aligned DI + non-compressed regime.
 // Transition = a qualified Donchian break with displacement and clearance beyond the last confirmed swing.
 // Reversal setup = liquidity sweep -> fresh MSS -> level held; CONFIRMED reversal still requires the separate retest-acceptance candle. Range reversals require the complete structure.
-bool regimeTrendBull = not (useMarketRegimeFilter and rangeRegime) and (localBull or trendCatcherDirection == 1) and close > emaFast and bullDI and adx >= rangeADXCeiling and not trendBullExhaustion
-bool regimeTrendBear = not (useMarketRegimeFilter and rangeRegime) and (localBear or trendCatcherDirection == -1) and close < emaFast and bearDI and adx >= rangeADXCeiling and not trendBearExhaustion
-bool regimeTransitionBull = trendBullBreakQualified and bullDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition >= impulseCloseStrength and not na(obReferenceSwingHigh) and close > obReferenceSwingHigh + atr * impulseBreakBufferATR and close > emaFast and bullDI and (not useHTFFilter or htfBull)
-bool regimeTransitionBear = trendBearBreakQualified and bearDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition <= 1.0 - impulseCloseStrength and not na(obReferenceSwingLow) and close < obReferenceSwingLow - atr * impulseBreakBufferATR and close < emaFast and bearDI and (not useHTFFilter or htfBear)
+bool regimeTrendBull = not (useMarketRegimeFilter and rangeRegime) and (localBull or trendCatcherDirection == 1) and bullishStructureState and close > emaFast and bullDI and adx >= rangeADXCeiling and not trendBullExhaustion
+bool regimeTrendBear = not (useMarketRegimeFilter and rangeRegime) and (localBear or trendCatcherDirection == -1) and bearishStructureState and close < emaFast and bearDI and adx >= rangeADXCeiling and not trendBearExhaustion
+bool regimeTransitionBull = trendBullBreakQualified and bullSwingBreakEvent and bullDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition >= impulseCloseStrength and not na(obReferenceSwingHigh) and close > obReferenceSwingHigh + atr * impulseBreakBufferATR and close > emaFast and bullDI and (not useHTFFilter or htfBull)
+bool regimeTransitionBear = trendBearBreakQualified and bearSwingBreakEvent and bearDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition <= 1.0 - impulseCloseStrength and not na(obReferenceSwingLow) and close < obReferenceSwingLow - atr * impulseBreakBufferATR and close < emaFast and bearDI and (not useHTFFilter or htfBear)
 bool regimeReversalBull = bullSweepActive and bullMSSFresh and bullMSSLevelHeld and (not (useMarketRegimeFilter and rangeRegime) or allowRangeSweepReversals)
 bool regimeReversalBear = bearSweepActive and bearMSSFresh and bearMSSLevelHeld and (not (useMarketRegimeFilter and rangeRegime) or allowRangeSweepReversals)
 bool continuationBuyRegimeOK = not useUnifiedMarketGate or regimeTrendBull or regimeTransitionBull
@@ -1517,8 +1521,8 @@ bool continuationFvgSellOK = newsSecondLegSellReady or bearImpulseEntryReady or 
 bool continuationBreakBuyOK = not requireContinuationBreak or close > high[1]
 bool continuationBreakSellOK = not requireContinuationBreak or close < low[1]
 
-bool bullContinuationReady = continuationBuyRegimeOK and continuationBuyContext and ((enableContinuation and contBullActive and bar_index > contBullBar and bullDisplacement and close > emaFast and continuationBreakBuyOK and continuationFvgBuyOK and volumeOK and (not requireSwingBOSForContinuation or bullStructureFresh)) or newsSecondLegBuyReady or bullImpulseEntryReady)
-bool bearContinuationReady = continuationSellRegimeOK and continuationSellContext and ((enableContinuation and contBearActive and bar_index > contBearBar and bearDisplacement and close < emaFast and continuationBreakSellOK and continuationFvgSellOK and volumeOK and (not requireSwingBOSForContinuation or bearStructureFresh)) or newsSecondLegSellReady or bearImpulseEntryReady)
+bool bullContinuationReady = continuationBuyRegimeOK and continuationBuyContext and ((enableContinuation and contBullActive and bar_index > contBullBar and bullDisplacement and close > emaFast and continuationBreakBuyOK and continuationFvgBuyOK and volumeOK and (not requireSwingBOSForContinuation or bullishStructureState)) or newsSecondLegBuyReady or bullImpulseEntryReady)
+bool bearContinuationReady = continuationSellRegimeOK and continuationSellContext and ((enableContinuation and contBearActive and bar_index > contBearBar and bearDisplacement and close < emaFast and continuationBreakSellOK and continuationFvgSellOK and volumeOK and (not requireSwingBOSForContinuation or bearishStructureState)) or newsSecondLegSellReady or bearImpulseEntryReady)
 
 bool buyStructureConfluence = (bullSweepActive and bullMSSFresh) or contBullActive or bullImpulseEntryReady or (useStructureBreakConfluence and bullStructureFresh)
 bool sellStructureConfluence = (bearSweepActive and bearMSSFresh) or contBearActive or bearImpulseEntryReady or (useStructureBreakConfluence and bearStructureFresh)
