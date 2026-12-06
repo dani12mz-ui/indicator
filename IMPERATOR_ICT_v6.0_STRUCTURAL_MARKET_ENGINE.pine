@@ -518,8 +518,6 @@ if longEntrySignal
         bullFVGUsed := true
     if bullReversal
         pendingBullSweep := false
-    if showSignalLabels
-        label.new(bar_index, low, "BUY · " + bullSetupName, style=label.style_label_up, color=color.new(color.lime, 0), textcolor=color.black, size=size.small)
     if enableDynamicAlerts
         alert("IMPERATOR ICT v6 BUY | " + syminfo.ticker + " | " + bullSetupName + " | Entry " + str.tostring(tradeEntryPrice, format.mintick) + " | SL " + str.tostring(tradeStop, format.mintick) + " | TP1 " + str.tostring(tradeTP1, format.mintick) + " | TP2 " + str.tostring(tradeTP2, format.mintick) + " | TP3 " + str.tostring(tradeTP3, format.mintick), alert.freq_once_per_bar_close)
 
@@ -544,8 +542,6 @@ if shortEntrySignal
         bearFVGUsed := true
     if bearReversal
         pendingBearSweep := false
-    if showSignalLabels
-        label.new(bar_index, high, "SELL · " + bearSetupName, style=label.style_label_down, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
     if enableDynamicAlerts
         alert("IMPERATOR ICT v6 SELL | " + syminfo.ticker + " | " + bearSetupName + " | Entry " + str.tostring(tradeEntryPrice, format.mintick) + " | SL " + str.tostring(tradeStop, format.mintick) + " | TP1 " + str.tostring(tradeTP1, format.mintick) + " | TP2 " + str.tostring(tradeTP2, format.mintick) + " | TP3 " + str.tostring(tradeTP3, format.mintick), alert.freq_once_per_bar_close)
 
@@ -652,8 +648,8 @@ plotshape(showInternalEvents and bullInternalBreak, title="Internal bullish brea
 plotshape(showInternalEvents and bearInternalBreak, title="Internal bearish break", style=shape.circle, location=location.abovebar, color=color.new(color.orange, 0), size=size.tiny)
 plotshape(showLiquidity and bullLiquiditySweep, title="Sell-side liquidity sweep", style=shape.diamond, location=location.belowbar, color=color.new(color.aqua, 0), text="SSL", textcolor=color.aqua, size=size.tiny)
 plotshape(showLiquidity and bearLiquiditySweep, title="Buy-side liquidity sweep", style=shape.diamond, location=location.abovebar, color=color.new(color.orange, 0), text="BSL", textcolor=color.orange, size=size.tiny)
-plotshape(longEntrySignal, title="Confirmed BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), text="BUY", textcolor=color.black, size=size.small)
-plotshape(shortEntrySignal, title="Confirmed SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), text="SELL", textcolor=color.white, size=size.small)
+plotshape(showSignalLabels and longEntrySignal, title="Confirmed BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), text="BUY", textcolor=color.black, size=size.small)
+plotshape(showSignalLabels and shortEntrySignal, title="Confirmed SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), text="SELL", textcolor=color.white, size=size.small)
 
 //-----------------------------------------------------------------------------
 // 14. DIAGNOSTICS DASHBOARD — DIRECTLY REFLECTS THE AUTHORIZATION GATE
