@@ -3,7 +3,7 @@
 // v5.0: unified regime classification and one shared authorization path for reversal, OB retest, continuation, impulse and news second-leg entries.
 // v5.0 removes the former impulse/news bypass around common context validation; every entry family must pass shared execution and regime gates.
 // Visual clutter reduced by lowering visible zone/label limits; structural, FVG, OB and S/R calculations remain active.
-// NFP is preconfigured for the 04 Dec 2026 BLS release at 15:30 Europe/Sofia; event time remains user-editable.
+// NEWS slots are manual-only and default to disabled; Pine Script does not provide a live economic-calendar feed.
 // CLEAN defaults hide secondary FVG/OB/SR boxes and reduce MTF zones and pattern labels; calculations are not disabled.
 // Sweep-only events are WATCH warnings; confirmed BUY/SELL labels require the complete sequence.
 // v4.3.8 MTF FIX (retained):
@@ -165,7 +165,7 @@ bool news1Enabled = input.bool(false, "Enable event 1", group=G9, inline="N1", d
 string news1Name = input.string("US CPI", "", group=G9, inline="N1", display=display.none)
 int news1Time = input.time(timestamp("01 Dec 2026 15:30 +0200"), "Event 1 date / time", group=G9, display=display.none)
 
-bool news2Enabled = input.bool(true, "Enable event 2", group=G9, inline="N2", display=display.none)
+bool news2Enabled = input.bool(false, "Enable event 2", group=G9, inline="N2", display=display.none)
 string news2Name = input.string("US NFP", "", group=G9, inline="N2", display=display.none)
 int news2Time = input.time(timestamp("04 Dec 2026 15:30 +0200"), "Event 2 date / time", group=G9, display=display.none)
 
@@ -1367,8 +1367,8 @@ bool bearReversalReady = bearSweepActive and bearMSSFresh and bearMSSRetestAccep
 // Reversal setup = liquidity sweep -> fresh MSS -> level held; CONFIRMED reversal still requires the separate retest-acceptance candle. Range reversals require the complete structure.
 bool regimeTrendBull = not (useMarketRegimeFilter and rangeRegime) and (localBull or trendCatcherDirection == 1) and bullishStructureState and close > emaFast and bullDI and adx >= rangeADXCeiling and not trendBullExhaustion
 bool regimeTrendBear = not (useMarketRegimeFilter and rangeRegime) and (localBear or trendCatcherDirection == -1) and bearishStructureState and close < emaFast and bearDI and adx >= rangeADXCeiling and not trendBearExhaustion
-bool regimeTransitionBull = trendBullBreakQualified and bullSwingBreakEvent and bullDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition >= impulseCloseStrength and not na(obReferenceSwingHigh) and close > obReferenceSwingHigh + atr * impulseBreakBufferATR and close > emaFast and bullDI and (not useHTFFilter or htfBull)
-bool regimeTransitionBear = trendBearBreakQualified and bearSwingBreakEvent and bearDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition <= 1.0 - impulseCloseStrength and not na(obReferenceSwingLow) and close < obReferenceSwingLow - atr * impulseBreakBufferATR and close < emaFast and bearDI and (not useHTFFilter or htfBear)
+bool regimeTransitionBull = trendBullBreakQualified and (bullSwingBreakEvent or bullishStructureState) and bullDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition >= impulseCloseStrength and not na(obReferenceSwingHigh) and close > obReferenceSwingHigh + atr * impulseBreakBufferATR and close > emaFast and bullDI and (not useHTFFilter or htfBull)
+bool regimeTransitionBear = trendBearBreakQualified and (bearSwingBreakEvent or bearishStructureState) and bearDisplacement and candleBody >= atrReference * impulseMinBodyATR and closePosition <= 1.0 - impulseCloseStrength and not na(obReferenceSwingLow) and close < obReferenceSwingLow - atr * impulseBreakBufferATR and close < emaFast and bearDI and (not useHTFFilter or htfBear)
 bool regimeReversalBull = bullSweepActive and bullMSSFresh and bullMSSLevelHeld and (not (useMarketRegimeFilter and rangeRegime) or allowRangeSweepReversals)
 bool regimeReversalBear = bearSweepActive and bearMSSFresh and bearMSSLevelHeld and (not (useMarketRegimeFilter and rangeRegime) or allowRangeSweepReversals)
 bool continuationBuyRegimeOK = not useUnifiedMarketGate or regimeTrendBull or regimeTransitionBull
