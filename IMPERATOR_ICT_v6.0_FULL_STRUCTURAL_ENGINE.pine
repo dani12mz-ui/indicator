@@ -714,6 +714,8 @@ float internalPivotLow = ta.pivotlow(low, internalStructurePivotLen, internalStr
 var float lastInternalSwingHigh = na
 var float lastInternalSwingLow = na
 var int internalStructureBias = 0
+var int lastBullInternalBreakBar = na
+var int lastBearInternalBreakBar = na
 
 // Protected external swings persist until a confirmed opposing close invalidates them.
 var float protectedSwingLow = na
@@ -1103,8 +1105,10 @@ bool bullInternalStructureBreak = barstate.isconfirmed and not na(lastInternalSw
 bool bearInternalStructureBreak = barstate.isconfirmed and not na(lastInternalSwingLow) and close < lastInternalSwingLow and close[1] >= lastInternalSwingLow
 if bullInternalStructureBreak and not bearInternalStructureBreak
     internalStructureBias := 1
+    lastBullInternalBreakBar := bar_index
 else if bearInternalStructureBreak and not bullInternalStructureBreak
     internalStructureBias := -1
+    lastBearInternalBreakBar := bar_index
 
 bool bullStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode > 0
 bool bearStructureFresh = not na(lastSwingStructureBar) and bar_index - lastSwingStructureBar <= activeStructureFreshBars and lastSwingStructureCode < 0
@@ -1246,8 +1250,8 @@ float bearOBMid = bearOBActive ? math.avg(bearOBTop, bearOBBottom) : na
 bool bullOBRetestTrendOK = bullishStructureState and htfBuyOK
 bool bearOBRetestTrendOK = bearishStructureState and htfSellOK
 bool obRetestADXOK = not useADX or adxOK or (adx >= rangeADXCeiling and adxRising)
-bool bullOBRetestContext = bullOBRetestTrendOK and continuationRegimeOK and obRetestADXOK and bullDI and buyLocationOK and buyRoomOK and sessionFilterOK and (not useAntiChase or (close >= emaFast and close - emaFast <= atr * maxExtensionATR))
-bool bearOBRetestContext = bearOBRetestTrendOK and continuationRegimeOK and obRetestADXOK and bearDI and sellLocationOK and sellRoomOK and sessionFilterOK and (not useAntiChase or (close <= emaFast and emaFast - close <= atr * maxExtensionATR))
+bool bullOBRetestContext = bullOBRetestTrendOK and continuationRegimeOK and obRetestADXOK and bullDI and buyLocationOK and buyRoomOK and sessionFilterOK and (not useAntiChase or math.abs(close - emaFast) <= atr * maxExtensionATR)
+bool bearOBRetestContext = bearOBRetestTrendOK and continuationRegimeOK and obRetestADXOK and bearDI and sellLocationOK and sellRoomOK and sessionFilterOK and (not useAntiChase or math.abs(close - emaFast) <= atr * maxExtensionATR)
 bool bullOBRetestEarlyBase = bullOBRetestTouch and not earlyBullOBRetestIssued and close > open and close >= bullOBMid and lowerWickRatio >= obRetestMinWick and closePosition >= 0.60 and bullOBRetestContext
 bool bearOBRetestEarlyBase = bearOBRetestTouch and not earlyBearOBRetestIssued and close < open and close <= bearOBMid and upperWickRatio >= obRetestMinWick and closePosition <= 0.40 and bearOBRetestContext
 bool bullOBRetestConfirmedBase = bullOBRetestTouch and close > open and close >= bullOBMid and lowerWickRatio >= obRetestMinWick and closePosition >= 0.60 and bullOBRetestContext and (not requireOBRetestBreak or close > high[1])
@@ -1357,8 +1361,8 @@ if contBearActive and bar_index - contBearBar > activeContinuationExpiry
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARKET STRUCTURE SHIFT & REVERSAL SETUPS
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-bool bullMSSCross = bullSweepActive and bar_index > bullSweepBar and internalStructureBias == 1 and not na(bullMSSLevel) and close > bullMSSLevel and close[1] <= bullMSSLevel
-bool bearMSSCross = bearSweepActive and bar_index > bearSweepBar and internalStructureBias == -1 and not na(bearMSSLevel) and close < bearMSSLevel and close[1] >= bearMSSLevel
+bool bullMSSCross = bullSweepActive and not bullMSSActive and bar_index > bullSweepBar and internalStructureBias == 1 and not na(lastBullInternalBreakBar) and lastBullInternalBreakBar >= bullSweepBar and not na(bullMSSLevel) and close > bullMSSLevel
+bool bearMSSCross = bearSweepActive and not bearMSSActive and bar_index > bearSweepBar and internalStructureBias == -1 and not na(lastBearInternalBreakBar) and lastBearInternalBreakBar >= bearSweepBar and not na(bearMSSLevel) and close < bearMSSLevel
 if bullMSSCross
     bullMSSActive := true
     bullMSSBar := bar_index
