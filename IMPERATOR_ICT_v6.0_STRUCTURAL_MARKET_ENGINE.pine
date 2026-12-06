@@ -160,6 +160,8 @@ var float lastBullBreakLevel = na
 var float lastBearBreakLevel = na
 var int lastBullBreakBar = na
 var int lastBearBreakBar = na
+var bool bullBreakRetestUsed = false
+var bool bearBreakRetestUsed = false
 var int lastExternalBreakBar = na
 
 bool bullCHoCH = bullExternalBreak and externalBias == -1
@@ -173,6 +175,7 @@ if bullExternalBreak
     protectedLow := lastExternalLow
     lastBullBreakLevel := lastExternalHigh
     lastBullBreakBar := bar_index
+    bullBreakRetestUsed := false
     lastExternalBreakBar := bar_index
 
 if bearExternalBreak
@@ -181,6 +184,7 @@ if bearExternalBreak
     protectedHigh := lastExternalHigh
     lastBearBreakLevel := lastExternalLow
     lastBearBreakBar := bar_index
+    bearBreakRetestUsed := false
     lastExternalBreakBar := bar_index
 
 //-----------------------------------------------------------------------------
@@ -390,8 +394,8 @@ if bearOBActive
 //-----------------------------------------------------------------------------
 // 09. SETUP FAMILIES — CONTINUATION, REVERSAL AND DISPLACEMENT BREAKOUT
 //-----------------------------------------------------------------------------
-bool bullBreakRetest = not na(lastBullBreakLevel) and not na(lastBullBreakBar) and bar_index > lastBullBreakBar and bar_index - lastBullBreakBar <= retestExpiry and low <= lastBullBreakLevel + atr * 0.20 and low >= lastBullBreakLevel - atr * retestDepthAtr and close > lastBullBreakLevel
-bool bearBreakRetest = not na(lastBearBreakLevel) and not na(lastBearBreakBar) and bar_index > lastBearBreakBar and bar_index - lastBearBreakBar <= retestExpiry and high >= lastBearBreakLevel - atr * 0.20 and high <= lastBearBreakLevel + atr * retestDepthAtr and close < lastBearBreakLevel
+bool bullBreakRetest = not bullBreakRetestUsed and not na(lastBullBreakLevel) and not na(lastBullBreakBar) and bar_index > lastBullBreakBar and bar_index - lastBullBreakBar <= retestExpiry and low <= lastBullBreakLevel + atr * 0.20 and low >= lastBullBreakLevel - atr * retestDepthAtr and close > lastBullBreakLevel
+bool bearBreakRetest = not bearBreakRetestUsed and not na(lastBearBreakLevel) and not na(lastBearBreakBar) and bar_index > lastBearBreakBar and bar_index - lastBearBreakBar <= retestExpiry and high >= lastBearBreakLevel - atr * 0.20 and high <= lastBearBreakLevel + atr * retestDepthAtr and close < lastBearBreakLevel
 
 bool bullOBRetest = bullOBActive and not bullOBUsed and not na(bullOBBorn) and bar_index > bullOBBorn and low <= bullOBTop and high >= bullOBBottom and close > bullOBBottom
 bool bearOBRetest = bearOBActive and not bearOBUsed and not na(bearOBBorn) and bar_index > bearOBBorn and high >= bearOBBottom and low <= bearOBTop and close < bearOBTop
@@ -416,31 +420,33 @@ string bearSetupName = bearReversal ? "SWEEP REVERSAL" : bearBreakout ? "STRUCTU
 // 10. STRUCTURAL STOP AND LIQUIDITY-AWARE TARGET CONSTRUCTION
 //-----------------------------------------------------------------------------
 float longAnchor = na
-if externalBias == 1 and not na(protectedLow) and protectedLow < close
-    longAnchor := protectedLow
-if bullOBActive and not na(bullOBBottom) and bullOBBottom < close
-    longAnchor := na(longAnchor) ? bullOBBottom : math.max(longAnchor, bullOBBottom)
 if bullReversal and not na(pendingBullSweepLow) and pendingBullSweepLow < close
-    longAnchor := na(longAnchor) ? pendingBullSweepLow : math.max(longAnchor, pendingBullSweepLow)
-if bullBreakRetest and not na(lastBullBreakLevel) and lastBullBreakLevel < close
-    longAnchor := na(longAnchor) ? lastBullBreakLevel : math.max(longAnchor, lastBullBreakLevel)
-if bullFVGRetest and not na(bullFVGBottom) and bullFVGBottom < close
-    longAnchor := na(longAnchor) ? bullFVGBottom : math.max(longAnchor, bullFVGBottom)
+    longAnchor := pendingBullSweepLow
+else
+    if externalBias == 1 and not na(protectedLow) and protectedLow < close
+        longAnchor := protectedLow
+    if bullOBRetest and not na(bullOBBottom) and bullOBBottom < close
+        longAnchor := na(longAnchor) ? bullOBBottom : math.max(longAnchor, bullOBBottom)
+    if bullBreakRetest and not na(lastBullBreakLevel) and lastBullBreakLevel < close
+        longAnchor := na(longAnchor) ? lastBullBreakLevel : math.max(longAnchor, lastBullBreakLevel)
+    if bullFVGRetest and not na(bullFVGBottom) and bullFVGBottom < close
+        longAnchor := na(longAnchor) ? bullFVGBottom : math.max(longAnchor, bullFVGBottom)
 float longStopCandidate = na(longAnchor) ? close - atr * fallbackStopAtr : longAnchor - atr * stopBufferAtr
 float longRiskCandidate = close - longStopCandidate
 bool longRiskValid = not na(longStopCandidate) and longStopCandidate < close and longRiskCandidate > syminfo.mintick and longRiskCandidate <= atr * maximumStopAtr
 
 float shortAnchor = na
-if externalBias == -1 and not na(protectedHigh) and protectedHigh > close
-    shortAnchor := protectedHigh
-if bearOBActive and not na(bearOBTop) and bearOBTop > close
-    shortAnchor := na(shortAnchor) ? bearOBTop : math.min(shortAnchor, bearOBTop)
 if bearReversal and not na(pendingBearSweepHigh) and pendingBearSweepHigh > close
-    shortAnchor := na(shortAnchor) ? pendingBearSweepHigh : math.min(shortAnchor, pendingBearSweepHigh)
-if bearBreakRetest and not na(lastBearBreakLevel) and lastBearBreakLevel > close
-    shortAnchor := na(shortAnchor) ? lastBearBreakLevel : math.min(shortAnchor, lastBearBreakLevel)
-if bearFVGRetest and not na(bearFVGTop) and bearFVGTop > close
-    shortAnchor := na(shortAnchor) ? bearFVGTop : math.min(shortAnchor, bearFVGTop)
+    shortAnchor := pendingBearSweepHigh
+else
+    if externalBias == -1 and not na(protectedHigh) and protectedHigh > close
+        shortAnchor := protectedHigh
+    if bearOBRetest and not na(bearOBTop) and bearOBTop > close
+        shortAnchor := na(shortAnchor) ? bearOBTop : math.min(shortAnchor, bearOBTop)
+    if bearBreakRetest and not na(lastBearBreakLevel) and lastBearBreakLevel > close
+        shortAnchor := na(shortAnchor) ? lastBearBreakLevel : math.min(shortAnchor, lastBearBreakLevel)
+    if bearFVGRetest and not na(bearFVGTop) and bearFVGTop > close
+        shortAnchor := na(shortAnchor) ? bearFVGTop : math.min(shortAnchor, bearFVGTop)
 float shortStopCandidate = na(shortAnchor) ? close + atr * fallbackStopAtr : shortAnchor + atr * stopBufferAtr
 float shortRiskCandidate = shortStopCandidate - close
 bool shortRiskValid = not na(shortStopCandidate) and shortStopCandidate > close and shortRiskCandidate > syminfo.mintick and shortRiskCandidate <= atr * maximumStopAtr
@@ -526,6 +532,8 @@ if longEntrySignal
         bullOBUsed := true
     if bullFVGRetest
         bullFVGUsed := true
+    if bullBreakRetest
+        bullBreakRetestUsed := true
     if bullReversal
         pendingBullSweep := false
     if enableDynamicAlerts
@@ -550,6 +558,8 @@ if shortEntrySignal
         bearOBUsed := true
     if bearFVGRetest
         bearFVGUsed := true
+    if bearBreakRetest
+        bearBreakRetestUsed := true
     if bearReversal
         pendingBearSweep := false
     if enableDynamicAlerts
@@ -673,7 +683,7 @@ plotshape(showSignalLabels and shortEntrySignal, title="Confirmed SELL", style=s
 string externalText = externalBias == 1 ? "BULLISH" : externalBias == -1 ? "BEARISH" : "UNRESOLVED"
 string internalText = internalBias == 1 ? "BULLISH" : internalBias == -1 ? "BEARISH" : "NEUTRAL"
 string htfText = htfBias == 1 ? "BULLISH" : htfBias == -1 ? "BEARISH" : "UNRESOLVED"
-string regimeText = externalBias == 0 ? "NO CONFIRMED TREND" : not na(lastExternalBreakBar) and bar_index - lastExternalBreakBar <= 5 ? "STRUCTURE EXPANSION" : "STRUCTURAL TREND"
+string regimeText = externalBias == 0 ? "UNRESOLVED / BALANCED" : internalBias == -externalBias ? "COUNTER-STRUCTURE / CORRECTION" : internalBias == externalBias ? "TREND · INTERNAL ALIGNED" : "STRUCTURE DEVELOPING"
 string setupText = bullSetup ? bullSetupName : bearSetup ? bearSetupName : "NONE"
 string gateText = "WAITING FOR VALID SETUP"
 if tradeActive
