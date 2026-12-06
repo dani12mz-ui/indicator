@@ -1113,7 +1113,8 @@ bool bullishSwingSequence = not na(lastSwingHigh) and not na(previousSwingHigh) 
 bool bearishSwingSequence = not na(lastSwingHigh) and not na(previousSwingHigh) and not na(lastSwingLow) and not na(previousSwingLow) and lastSwingHigh < previousSwingHigh and lastSwingLow < previousSwingLow
 bool bullishStructureState = swingStructureBias == 1
 bool bearishStructureState = swingStructureBias == -1
-string swingStructureStatus = bullStructureFresh ? (lastSwingStructureCode == 2 ? "BULL CHoCH" : "BULL BOS") : bearStructureFresh ? (lastSwingStructureCode == -2 ? "BEAR CHoCH" : "BEAR BOS") : swingStructureBias == 1 ? "BULL STRUCTURE" : swingStructureBias == -1 ? "BEAR STRUCTURE" : "UNRESOLVED"
+string internalStructureStatus = internalStructureBias == 1 ? "INTERNAL UP" : internalStructureBias == -1 ? "INTERNAL DOWN" : "INTERNAL NEUTRAL"
+string swingStructureStatus = (bullStructureFresh ? (lastSwingStructureCode == 2 ? "BULL CHoCH" : "BULL BOS") : bearStructureFresh ? (lastSwingStructureCode == -2 ? "BEAR CHoCH" : "BEAR BOS") : swingStructureBias == 1 ? "BULL STRUCTURE" : swingStructureBias == -1 ? "BEAR STRUCTURE" : "UNRESOLVED") + " · " + internalStructureStatus
 
 // A range is confirmed only when the compression proxy also remains inside
 // the most recent confirmed external swing range without a fresh directional break.
@@ -1295,6 +1296,19 @@ var float contBearDepthCeiling = na
 var bool earlyBullContIssued = false
 var bool earlyBearContIssued = false
 
+// Any new external break invalidates stale continuation pullback state; a fresh retest is required.
+if bullSwingBreakEvent or bearSwingBreakEvent
+    contBullActive := false
+    contBearActive := false
+    contBullBar := na
+    contBearBar := na
+    contBullExtreme := na
+    contBearExtreme := na
+    contBullDepthFloor := na
+    contBearDepthCeiling := na
+    earlyBullContIssued := false
+    earlyBearContIssued := false
+
 bool bullStructuralRetestTouch = bullishStructureState and lastSwingStructureCode > 0 and not na(lastSwingStructureBar) and bar_index > lastSwingStructureBar and bar_index - lastSwingStructureBar <= activeContinuationExpiry and low <= lastSwingStructureLevel + atr * pullbackTouchATR and low >= lastSwingStructureLevel - atr * maxPullbackDepthATR and close > lastSwingStructureLevel
 bool bearStructuralRetestTouch = bearishStructureState and lastSwingStructureCode < 0 and not na(lastSwingStructureBar) and bar_index > lastSwingStructureBar and bar_index - lastSwingStructureBar <= activeContinuationExpiry and high >= lastSwingStructureLevel - atr * pullbackTouchATR and high <= lastSwingStructureLevel + atr * maxPullbackDepthATR and close < lastSwingStructureLevel
 bool bullFVGContinuationTouch = bullFVGActive and not na(lastBullFVGTop) and not na(lastBullFVGBottom) and low <= lastBullFVGTop and high >= lastBullFVGBottom and close > lastBullFVGBottom
@@ -1343,8 +1357,8 @@ if contBearActive and bar_index - contBearBar > activeContinuationExpiry
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARKET STRUCTURE SHIFT & REVERSAL SETUPS
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-bool bullMSSCross = bullSweepActive and bar_index > bullSweepBar and not na(bullMSSLevel) and close > bullMSSLevel and close[1] <= bullMSSLevel
-bool bearMSSCross = bearSweepActive and bar_index > bearSweepBar and not na(bearMSSLevel) and close < bearMSSLevel and close[1] >= bearMSSLevel
+bool bullMSSCross = bullSweepActive and bar_index > bullSweepBar and internalStructureBias == 1 and not na(bullMSSLevel) and close > bullMSSLevel and close[1] <= bullMSSLevel
+bool bearMSSCross = bearSweepActive and bar_index > bearSweepBar and internalStructureBias == -1 and not na(bearMSSLevel) and close < bearMSSLevel and close[1] >= bearMSSLevel
 if bullMSSCross
     bullMSSActive := true
     bullMSSBar := bar_index
