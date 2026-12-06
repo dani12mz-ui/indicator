@@ -1675,7 +1675,7 @@ if coreBullSweepEvent
     coreBullRevStage := 1
     coreBullRevStartBar := bar_index
     coreBullSweepExtreme := low
-    coreBullMssLevel := nz(coreLastInternalHigh, coreLastExternalHigh)
+    coreBullMssLevel := nz(coreLastInternalHigh, nz(coreLastExternalHigh, recentHigh))
     coreBullMssBar := na
     coreBullRetestBar := na
     coreBullRevRetestHigh := na
@@ -1686,7 +1686,7 @@ else if coreBearSweepEvent
     coreBearRevStage := 1
     coreBearRevStartBar := bar_index
     coreBearSweepExtreme := high
-    coreBearMssLevel := nz(coreLastInternalLow, coreLastExternalLow)
+    coreBearMssLevel := nz(coreLastInternalLow, nz(coreLastExternalLow, recentLow))
     coreBearMssBar := na
     coreBearRetestBar := na
     coreBearRevRetestLow := na
@@ -1695,6 +1695,8 @@ else if coreBearSweepEvent
     coreBullRetestBar := na
 
 if coreBullRevStage > 0
+    if coreBullRevStage < 3
+        coreBullSweepExtreme := math.min(coreBullSweepExtreme, low)
     bool coreBullRevExpired = not na(coreBullRevStartBar) and bar_index - coreBullRevStartBar > coreRetestWindowBars * 2
     bool coreBullRevInvalid = close < coreBullSweepExtreme - atr * reversalRetestInvalidationATR or (coreBullRevStage >= 2 and close < coreBullMssLevel - atr * coreRetestDepthATR)
     if coreBullRevExpired or coreBullRevInvalid
@@ -1728,6 +1730,8 @@ if coreBullRevStage > 0
             coreBullRevStage := 0
 
 if coreBearRevStage > 0
+    if coreBearRevStage < 3
+        coreBearSweepExtreme := math.max(coreBearSweepExtreme, high)
     bool coreBearRevExpired = not na(coreBearRevStartBar) and bar_index - coreBearRevStartBar > coreRetestWindowBars * 2
     bool coreBearRevInvalid = close > coreBearSweepExtreme + atr * reversalRetestInvalidationATR or (coreBearRevStage >= 2 and close > coreBearMssLevel + atr * coreRetestDepthATR)
     if coreBearRevExpired or coreBearRevInvalid
@@ -1777,7 +1781,11 @@ bool coreBearContinuationEarly = false
 bool coreBullContinuationConfirmed = false
 bool coreBearContinuationConfirmed = false
 
-if coreBullExternalBreak
+if not enableContinuation
+    coreBullContStage := 0
+    coreBearContStage := 0
+
+if enableContinuation and coreBullExternalBreak
     coreBullContStage := 1
     coreBullContBreakBar := bar_index
     coreBullContLevel := coreBullBreakLevel
@@ -1785,7 +1793,7 @@ if coreBullExternalBreak
     coreBullContRetestLow := na
     coreBearContStage := 0
     coreBearContBreakBar := na
-else if coreBearExternalBreak
+else if enableContinuation and coreBearExternalBreak
     coreBearContStage := 1
     coreBearContBreakBar := bar_index
     coreBearContLevel := coreBearBreakLevel
@@ -1836,8 +1844,8 @@ if coreBearContStage > 0 and not na(coreBearContBreakBar) and bar_index > coreBe
             coreBearConfirmedStop := coreBearContRetestHigh + atr * slBufferATR
             coreBearContStage := 0
 
-bool coreBullImmediateBreakout = coreBullExternalBreak and candleBody >= atrReference * coreBreakoutBodyATR and closePosition >= 0.74 and close - coreBullBreakLevel <= atr * coreBreakoutMaxExtensionATR
-bool coreBearImmediateBreakout = coreBearExternalBreak and candleBody >= atrReference * coreBreakoutBodyATR and closePosition <= 0.26 and coreBearBreakLevel - close <= atr * coreBreakoutMaxExtensionATR
+bool coreBullImmediateBreakout = enableContinuation and coreBullExternalBreak and candleBody >= atrReference * coreBreakoutBodyATR and closePosition >= 0.74 and close - coreBullBreakLevel <= atr * coreBreakoutMaxExtensionATR
+bool coreBearImmediateBreakout = enableContinuation and coreBearExternalBreak and candleBody >= atrReference * coreBreakoutBodyATR and closePosition <= 0.26 and coreBearBreakLevel - close <= atr * coreBreakoutMaxExtensionATR
 
 if coreBullImmediateBreakout and na(coreBullConfirmedStop)
     coreBullConfirmedStop := nz(coreProtectedLow, coreLastExternalLow) - atr * slBufferATR
@@ -1879,8 +1887,8 @@ bool coreBuyRoomOK = na(coreBuyLiquidityRoom) or coreBuyLiquidityRoom >= atr * c
 bool coreSellRoomOK = na(coreSellLiquidityRoom) or coreSellLiquidityRoom >= atr * coreMinimumLiquidityRoomATR
 bool coreHTFBuyAllowed = not useHTFFilter or not htfIsValid or not htfBear
 bool coreHTFSellAllowed = not useHTFFilter or not htfIsValid or not htfBull
-bool coreExecutionContextBuy = not manualNewsBlackoutActive and sessionFilterOK and coreHTFBuyAllowed and (not useVolumeFilter or volumeOK) and coreBuyRoomOK
-bool coreExecutionContextSell = not manualNewsBlackoutActive and sessionFilterOK and coreHTFSellAllowed and (not useVolumeFilter or volumeOK) and coreSellRoomOK
+bool coreExecutionContextBuy = not manualNewsBlackoutActive and sessionFilterOK and (coreBullIsReversal or coreHTFBuyAllowed) and (not useVolumeFilter or volumeOK) and coreBuyRoomOK
+bool coreExecutionContextSell = not manualNewsBlackoutActive and sessionFilterOK and (coreBearIsReversal or coreHTFSellAllowed) and (not useVolumeFilter or volumeOK) and coreSellRoomOK
 
 float coreBullEarlyRisk = not na(coreBullEarlyStop) ? close - coreBullEarlyStop : na
 float coreBearEarlyRisk = not na(coreBearEarlyStop) ? coreBearEarlyStop - close : na
@@ -1898,7 +1906,8 @@ bool coreBearConfirmedReady = barstate.isconfirmed and coreBearConfirmedTrigger 
 
 string coreBiasText = coreBias == 1 ? "BULL STRUCTURE" : coreBias == -1 ? "BEAR STRUCTURE" : "UNRESOLVED"
 string coreInternalText = coreInternalBias == 1 ? "INT ↑" : coreInternalBias == -1 ? "INT ↓" : "INT —"
-string coreStructureStatus = coreBullRevStage == 3 ? "BULL MSS RETEST" : coreBearRevStage == 3 ? "BEAR MSS RETEST" : coreBullRevStage == 2 ? "BULL MSS" : coreBearRevStage == 2 ? "BEAR MSS" : coreLastBreakCode == 2 ? "BULL CHoCH" : coreLastBreakCode == -2 ? "BEAR CHoCH" : coreBias == 1 ? "BULL BOS / BIAS" : coreBias == -1 ? "BEAR BOS / BIAS" : "WAIT EXTERNAL BOS"
+string coreStructureStatus = coreBullRevStage == 3 ? "BULL MSS RETEST" : coreBearRevStage == 3 ? "BEAR MSS RETEST" : coreBullRevStage == 2 ? "BULL MSS" : coreBearRevStage == 2 ? "BEAR MSS" : not na(coreLastBreakBar) and bar_index - coreLastBreakBar <= activeStructureFreshBars and coreLastBreakCode == 2 ? "BULL CHoCH" : not na(coreLastBreakBar) and bar_index - coreLastBreakBar <= activeStructureFreshBars and coreLastBreakCode == -2 ? "BEAR CHoCH" : coreBias == 1 ? "BULL BOS / BIAS" : coreBias == -1 ? "BEAR BOS / BIAS" : "WAIT EXTERNAL BOS"
+coreStructureStatus += " · " + coreInternalText
 string coreWaitDiagnostic = coreBullRevStage == 1 ? "BUY SWEEP · WAIT MSS" : coreBullRevStage == 2 ? "BUY MSS · WAIT RETEST" : coreBullRevStage == 3 ? "BUY RETEST · WAIT BREAK" : coreBearRevStage == 1 ? "SELL SWEEP · WAIT MSS" : coreBearRevStage == 2 ? "SELL MSS · WAIT RETEST" : coreBearRevStage == 3 ? "SELL RETEST · WAIT BREAK" : coreBias == 1 and coreBullContStage == 1 ? "BUY · WAIT STRUCTURE RETEST" : coreBias == 1 and coreBullContStage == 2 ? "BUY · WAIT RETEST BREAK" : coreBias == -1 and coreBearContStage == 1 ? "SELL · WAIT STRUCTURE RETEST" : coreBias == -1 and coreBearContStage == 2 ? "SELL · WAIT RETEST BREAK" : coreBias == 1 ? "BULLISH · WAIT BUY SETUP" : coreBias == -1 ? "BEARISH · WAIT SELL SETUP" : "WAIT · EXTERNAL STRUCTURE"
 
 float coreDisplaySupport = na
@@ -3418,13 +3427,13 @@ plot(buyConfluenceScore, "Legacy BUY context score · display only", display=dis
 plot(sellConfluenceScore, "Legacy SELL context score · display only", display=display.data_window)
 plot(marketRegimeCode, "Market Regime Code", display=display.data_window)
 
-if showStructureMarkers and not cleanChartPreset and bullCHoCHEvent and allowHistoricalDrawings
+if showStructureMarkers and not cleanChartPreset and coreBullCHoCHEvent and allowHistoricalDrawings
     label.new(time, low - chartMarkerOffset * 1.1, "CHoCH", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_up, color=color.rgb(20, 145, 105), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bearCHoCHEvent and allowHistoricalDrawings
+if showStructureMarkers and not cleanChartPreset and coreBearCHoCHEvent and allowHistoricalDrawings
     label.new(time, high + chartMarkerOffset * 1.1, "CHoCH", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_down, color=color.rgb(180, 55, 65), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bullBOSEvent and allowHistoricalDrawings
+if showStructureMarkers and not cleanChartPreset and coreBullBOSEvent and allowHistoricalDrawings
     label.new(time, low - chartMarkerOffset * 1.1, "BOS", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_up, color=color.rgb(35, 115, 145), textcolor=color.white, size=markerFont, force_overlay=true)
-if showStructureMarkers and not cleanChartPreset and bearBOSEvent and allowHistoricalDrawings
+if showStructureMarkers and not cleanChartPreset and coreBearBOSEvent and allowHistoricalDrawings
     label.new(time, high + chartMarkerOffset * 1.1, "BOS", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_down, color=color.rgb(145, 85, 100), textcolor=color.white, size=markerFont, force_overlay=true)
 
 if not cleanChartPreset and showTrendCatcherMarkers and trendBullFormingEvent and allowHistoricalDrawings
@@ -3533,7 +3542,7 @@ if useNewsReaction and timeframe.isintraday and barstate.isconfirmed and (news1E
 string chartTfDisplay = timeframe.isseconds ? "S" + str.tostring(timeframe.multiplier) : timeframe.isminutes ? (timeframe.multiplier >= 60 and timeframe.multiplier % 60 == 0 ? "H" + str.tostring(int(timeframe.multiplier / 60)) : "M" + str.tostring(timeframe.multiplier)) : timeframe.isdaily ? "D" + str.tostring(timeframe.multiplier) : timeframe.isweekly ? "W" + str.tostring(timeframe.multiplier) : timeframe.ismonthly ? str.tostring(timeframe.multiplier) + "M" : timeframe.period
 string higherTFDisplay = na(requestedHTFSeconds) ? "N/A" : requestedHTFSeconds < 60 ? str.tostring(int(requestedHTFSeconds)) + "s" : requestedHTFSeconds < 3600 ? "M" + str.tostring(int(requestedHTFSeconds / 60)) : requestedHTFSeconds < 86400 ? "H" + str.tostring(int(requestedHTFSeconds / 3600)) : requestedHTFSeconds < 604800 ? "D" + str.tostring(int(requestedHTFSeconds / 86400)) : requestedHTFSeconds < 2592000 ? "W" + str.tostring(int(requestedHTFSeconds / 604800)) : str.tostring(int(requestedHTFSeconds / 2592000)) + "M"
 string compactTrendText = coreBiasText + (htfIsValid ? " · " + higherTFDisplay + (htfBull ? " ↑" : htfBear ? " ↓" : " =") : " · HTF N/A")
-string compactMarketText = (coreBias == 1 ? "TREND UP" : coreBias == -1 ? "TREND DOWN" : not na(trendChopIndex) and trendChopIndex >= trendChopRangeThreshold ? "RANGE / COMPRESSION" : "TRANSITION") + " · ADX " + str.tostring(adx, "#.0")
+string compactMarketText = (not na(trendChopIndex) and trendChopIndex >= trendChopRangeThreshold ? "RANGE / COMPRESSION" : coreBias == 1 ? "STRUCTURE UP" : coreBias == -1 ? "STRUCTURE DOWN" : "TRANSITION") + " · ADX " + str.tostring(adx, "#.0")
 string compactStructureText = coreStructureStatus
 // NEWS status is explicit: the user can see whether the manual event was configured,
 // captured on the chart, measured, or missed because the loaded history starts too late.
@@ -3547,8 +3556,7 @@ else if news1Enabled
 else if news3Enabled
     compactNewsText := not array.get(newsStarted, 2) ? (time_close <= news3Time ? news3Name + " SCHEDULED" : news3Name + " NOT CAPTURED") : not array.get(newsFinished, 2) ? news3Name + " MEASURING" : array.get(newsReactionResults, 2)
 
-// WAIT is no longer an unexplained state. It names the first meaningful blocker
-// on the side with the stronger confluence score; this does not change entry rules.
+// WAIT is driven by the structural state machine, never by comparing legacy scores.
 string coreDirectionBlocker = manualNewsBlackoutActive ? "NEWS BLACKOUT" : not confirmedCooldownOK ? "LOSS COOLDOWN" : not tradePlanAllocationOK ? "PLAN / RISK" : useVolumeFilter and not volumeOK ? "VOLUME FILTER" : coreBias == 1 and not coreHTFBuyAllowed ? "HTF OPPOSES BUY" : coreBias == -1 and not coreHTFSellAllowed ? "HTF OPPOSES SELL" : coreBias == 1 and not coreBuyRoomOK ? "BUY · NEAR RESISTANCE" : coreBias == -1 and not coreSellRoomOK ? "SELL · NEAR SUPPORT" : "WAIT"
 string waitDiagnostic = coreBullRevStage > 0 ? coreWaitDiagnostic : coreBearRevStage > 0 ? coreWaitDiagnostic : coreBias == 1 ? (coreBullContStage > 0 ? coreWaitDiagnostic : coreDirectionBlocker == "WAIT" ? coreWaitDiagnostic : coreDirectionBlocker) : coreBias == -1 ? (coreBearContStage > 0 ? coreWaitDiagnostic : coreDirectionBlocker == "WAIT" ? coreWaitDiagnostic : coreDirectionBlocker) : coreDirectionBlocker == "WAIT" ? coreWaitDiagnostic : coreDirectionBlocker
 string compactSignalText = buySignal ? "BUY CONFIRMED ✓" : sellSignal ? "SELL CONFIRMED ✓" : earlyBuySignal ? "BUY WATCH" : earlySellSignal ? "SELL WATCH" : tradeActive ? (tradeDirection == 1 ? "LONG ACTIVE" : "SHORT ACTIVE") : earlyTradeActive ? (earlyDirection == 1 ? "BUY WATCH · SHADOW" : "SELL WATCH · SHADOW") : "WAIT · " + waitDiagnostic
@@ -3583,7 +3591,7 @@ if barstate.islast
         table.cell(decisionPanel, 1, 3, compactStructureText, bgcolor=panelCell, text_color=structureColor, text_size=hudFont, text_halign=text.align_left)
         table.cell(decisionPanel, 0, 4, "SIGNAL", bgcolor=panelHeader, text_color=color.white, text_size=hudFont)
         table.cell(decisionPanel, 1, 4, compactSignalText, bgcolor=signalBackground, text_color=signalForeground, text_size=hudFont, text_halign=text.align_left)
-        table.cell(decisionPanel, 0, 5, "SCORE", bgcolor=panelLabel, text_color=panelMuted, text_size=hudFont)
+        table.cell(decisionPanel, 0, 5, "EXT / INT", bgcolor=panelLabel, text_color=panelMuted, text_size=hudFont)
         table.cell(decisionPanel, 1, 5, compactScoreText, bgcolor=panelCell, text_color=color.aqua, text_size=hudFont, text_halign=text.align_left)
         table.cell(decisionPanel, 0, 6, "LEVELS", bgcolor=panelLabel, text_color=panelMuted, text_size=hudFont)
         table.cell(decisionPanel, 1, 6, compactZonesText, bgcolor=panelCell, text_color=zoneColor, text_size=hudFont, text_halign=text.align_left)
@@ -3603,10 +3611,10 @@ alertcondition(trendBearFormingEvent, title="TREND CATCHER · BEAR FORMING", mes
 alertcondition(trendBearConfirmedEvent, title="TREND CATCHER · BEAR CONFIRMED", message="IMPERATOR ICT: bearish trend confirmed.")
 alertcondition(trendBearExhaustionEvent, title="TREND CATCHER · BEAR EXHAUSTION", message="IMPERATOR ICT: bearish trend exhaustion warning.")
 alertcondition(newsReactionCompleted, title="NEWS REACTION MEASURED", message="IMPERATOR ICT: scheduled news reaction window completed.")
-alertcondition(bullCHoCHEvent, title="BULLISH CHoCH", message="IMPERATOR ICT: confirmed bullish CHoCH.")
-alertcondition(bearCHoCHEvent, title="BEARISH CHoCH", message="IMPERATOR ICT: confirmed bearish CHoCH.")
-alertcondition(bullBOSEvent, title="BULLISH BOS", message="IMPERATOR ICT: confirmed bullish BOS.")
-alertcondition(bearBOSEvent, title="BEARISH BOS", message="IMPERATOR ICT: confirmed bearish BOS.")
+alertcondition(coreBullCHoCHEvent, title="BULLISH CHoCH", message="IMPERATOR ICT: confirmed bullish CHoCH.")
+alertcondition(coreBearCHoCHEvent, title="BEARISH CHoCH", message="IMPERATOR ICT: confirmed bearish CHoCH.")
+alertcondition(coreBullBOSEvent, title="BULLISH BOS", message="IMPERATOR ICT: confirmed bullish BOS.")
+alertcondition(coreBearBOSEvent, title="BEARISH BOS", message="IMPERATOR ICT: confirmed bearish BOS.")
 alertcondition(srSupportRejection, title="SUPPORT ZONE REJECTION", message="IMPERATOR ICT: confirmed bullish rejection from support.")
 alertcondition(srResistanceRejection, title="RESISTANCE ZONE REJECTION", message="IMPERATOR ICT: confirmed bearish rejection from resistance.")
 alertcondition(srBullResistanceBreak, title="RESISTANCE ROLE FLIP", message="IMPERATOR ICT: resistance flipped to support.")
