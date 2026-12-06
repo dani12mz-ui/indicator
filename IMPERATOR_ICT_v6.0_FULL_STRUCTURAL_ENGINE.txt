@@ -72,6 +72,8 @@ bool useHTFFilter = input.bool(true, "Require HTF alignment for continuation", g
 bool useAutoHigherTF = input.bool(true, "Automatically select a valid higher timeframe", group=G3, display=display.none)
 string manualHigherTF = input.timeframe("240", "Manual higher timeframe (Auto OFF)", group=G3, display=display.none)
 int higherTFEmaLength = input.int(50, "HTF EMA length", minval=5, group=G3, display=display.none)
+bool useHTFStructuralBias = input.bool(true, "Use confirmed HTF BOS / CHoCH when available", group=G3, display=display.none)
+int htfStructurePivotLength = input.int(3, "HTF structure swing length", minval=2, maxval=10, group=G3, display=display.none)
 bool requireHTFForReversal = input.bool(false, "Also require HTF alignment for reversal", group=G3, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -495,6 +497,28 @@ string higherTF = useAutoHigherTF ? f_autoHigherTF(chartSeconds) : manualHigherT
 float requestedHTFSeconds = timeframe.in_seconds(higherTF)
 bool htfIsValid = not na(chartSeconds) and not na(requestedHTFSeconds) and requestedHTFSeconds > chartSeconds
 
+// Returns the prior fully closed HTF structural bias. The [1] offset combined
+// with lookahead_on prevents the live HTF candle from leaking into lower TF signals.
+f_confirmedHTFStructure(int _pivotLength) =>
+    var float _lastHigh = na
+    var float _lastLow = na
+    var int _bias = 0
+    float _pivotHigh = ta.pivothigh(high, _pivotLength, _pivotLength)
+    float _pivotLow = ta.pivotlow(low, _pivotLength, _pivotLength)
+    if not na(_pivotHigh)
+        _lastHigh := _pivotHigh
+    if not na(_pivotLow)
+        _lastLow := _pivotLow
+    bool _bullBreak = not na(_lastHigh) and close > _lastHigh and close[1] <= _lastHigh
+    bool _bearBreak = not na(_lastLow) and close < _lastLow and close[1] >= _lastLow
+    if _bullBreak and not _bearBreak
+        _bias := 1
+    else if _bearBreak and not _bullBreak
+        _bias := -1
+    _bias[1]
+
+int htfStructureBias = htfIsValid ? request.security(syminfo.tickerid, higherTF, f_confirmedHTFStructure(htfStructurePivotLength), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on) : 0
+
 int activeSetupExpiry = not useAutoTimeframeProfile or na(chartSeconds) ? setupExpiry : math.max(setupExpiry, chartSeconds <= 86400 ? f_barsForHours(6.0, chartSeconds, 2, 100) : chartSeconds <= 604800 ? 4 : 3)
 int activeMssExpiry = math.max(reversalRetestWindowBars + 3, not useAutoTimeframeProfile or na(chartSeconds) ? mssExpiry : math.max(mssExpiry, chartSeconds <= 86400 ? f_barsForHours(2.5, chartSeconds, 2, 30) : 2))
 int activeContinuationExpiry = not useAutoTimeframeProfile or na(chartSeconds) ? continuationExpiry : math.max(continuationExpiry, chartSeconds <= 86400 ? f_barsForHours(4.0, chartSeconds, 2, 60) : chartSeconds <= 604800 ? 3 : 2)
@@ -506,8 +530,11 @@ int activeSrMaxAgeBars = not useAutoTimeframeProfile or na(chartSeconds) ? srMax
 
 [htfClose, htfEMA, htfEMAPrev] = request.security(syminfo.tickerid, higherTF, [close[1], ta.ema(close, higherTFEmaLength)[1], ta.ema(close, higherTFEmaLength)[2]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
 bool htfDataReady = htfIsValid and not na(htfClose) and not na(htfEMA) and not na(htfEMAPrev)
-bool htfBull = htfDataReady and htfClose > htfEMA and htfEMA > htfEMAPrev
-bool htfBear = htfDataReady and htfClose < htfEMA and htfEMA < htfEMAPrev
+bool htfEmaBull = htfDataReady and htfClose > htfEMA and htfEMA > htfEMAPrev
+bool htfEmaBear = htfDataReady and htfClose < htfEMA and htfEMA < htfEMAPrev
+bool htfStructureReady = htfIsValid and htfStructureBias != 0
+bool htfBull = htfDataReady and (useHTFStructuralBias and htfStructureReady ? htfStructureBias == 1 : htfEmaBull)
+bool htfBear = htfDataReady and (useHTFStructuralBias and htfStructureReady ? htfStructureBias == -1 : htfEmaBear)
 bool htfBuyOK = not useHTFFilter or not htfIsValid or htfBull
 bool htfSellOK = not useHTFFilter or not htfIsValid or htfBear
 bool reversalHTFBuyOK = not requireHTFForReversal or not htfIsValid or htfBull
