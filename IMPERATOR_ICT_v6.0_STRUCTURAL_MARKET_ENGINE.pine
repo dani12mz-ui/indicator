@@ -561,7 +561,10 @@ if tradeActive and bar_index > tradeEntryBar
                 if moveToBEAfterTP1
                     tradeStop := tradeEntryPrice
         if tradeActive and tradeTP1Done
-            if moveToBEAfterTP1 and low <= tradeEntryPrice
+            bool remainingStopHit = moveToBEAfterTP1 ? low <= tradeEntryPrice : low <= tradeStop
+            if remainingStopHit
+                if not moveToBEAfterTP1
+                    tradeRealizedR -= 0.5
                 totalTrades += 1
                 if tradeRealizedR > 0
                     winningTrades += 1
@@ -597,7 +600,10 @@ if tradeActive and bar_index > tradeEntryBar
                 if moveToBEAfterTP1
                     tradeStop := tradeEntryPrice
         if tradeActive and tradeTP1Done
-            if moveToBEAfterTP1 and high >= tradeEntryPrice
+            bool remainingStopHit = moveToBEAfterTP1 ? high >= tradeEntryPrice : high >= tradeStop
+            if remainingStopHit
+                if not moveToBEAfterTP1
+                    tradeRealizedR -= 0.5
                 totalTrades += 1
                 if tradeRealizedR > 0
                     winningTrades += 1
