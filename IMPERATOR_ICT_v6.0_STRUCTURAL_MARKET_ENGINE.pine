@@ -1,0 +1,722 @@
+//@version=6
+indicator("IMPERATOR ICT v6.0 — Structural Market Engine", shorttitle="IMPERATOR ICT v6.0", overlay=true, max_labels_count=300, max_lines_count=100, max_boxes_count=50)
+
+//=============================================================================
+// 01. DESIGN
+// Confirmed-pivot structure, independent external/internal layers, liquidity
+// sweeps, displacement-qualified OB/FVG zones, three setup families and a
+// conservative one-position outcome simulator. Signals are close-confirmed.
+// No RSI/EMA-based entry authorization and no lookahead on the chart timeframe.
+//=============================================================================
+
+//-----------------------------------------------------------------------------
+// 02. INPUTS
+//-----------------------------------------------------------------------------
+string GROUP_STRUCTURE = "01 · Market structure"
+int externalPivotLen = input.int(7, "External pivot length", minval=3, maxval=30, group=GROUP_STRUCTURE)
+int internalPivotLen = input.int(2, "Internal pivot length", minval=1, maxval=10, group=GROUP_STRUCTURE)
+int htfPivotLen = input.int(3, "HTF pivot length", minval=2, maxval=10, group=GROUP_STRUCTURE)
+string htfTf = input.timeframe("60", "Higher timeframe", group=GROUP_STRUCTURE)
+bool useHTFAlignment = input.bool(false, "Require HTF structural alignment", group=GROUP_STRUCTURE)
+float breakBufferAtr = input.float(0.05, "Structure break buffer (ATR)", minval=0.0, maxval=0.5, step=0.01, group=GROUP_STRUCTURE)
+
+string GROUP_LIQ = "02 · Liquidity"
+float equalToleranceAtr = input.float(0.12, "Equal high/low tolerance (pivot ATR)", minval=0.02, maxval=0.5, step=0.01, group=GROUP_LIQ)
+float sweepBufferAtr = input.float(0.03, "Sweep penetration (ATR)", minval=0.0, maxval=0.3, step=0.01, group=GROUP_LIQ)
+int liquidityExpiry = input.int(300, "Liquidity level maximum age (bars)", minval=30, maxval=3000, group=GROUP_LIQ)
+int reversalExpiry = input.int(20, "Bars allowed from sweep to internal shift", minval=2, maxval=100, group=GROUP_LIQ)
+
+string GROUP_ZONES = "03 · Institutional zones"
+int obSearchBars = input.int(12, "Opposing candle search", minval=2, maxval=40, group=GROUP_ZONES)
+int retestExpiry = input.int(60, "Structural retest validity (bars)", minval=5, maxval=300, group=GROUP_ZONES)
+float retestDepthAtr = input.float(1.0, "Maximum retest depth beyond level (ATR)", minval=0.2, maxval=3.0, step=0.1, group=GROUP_ZONES)
+bool showOB = input.bool(true, "Show latest active Order Block", group=GROUP_ZONES)
+bool showFVG = input.bool(true, "Show latest active Fair Value Gap", group=GROUP_ZONES)
+
+string GROUP_ENTRY = "04 · Entry engine"
+bool enableContinuation = input.bool(true, "Enable trend continuation", group=GROUP_ENTRY)
+bool enableReversal = input.bool(true, "Enable liquidity-sweep reversal", group=GROUP_ENTRY)
+bool enableBreakout = input.bool(true, "Enable displacement breakout", group=GROUP_ENTRY)
+bool allowLong = input.bool(true, "Allow BUY", group=GROUP_ENTRY)
+bool allowShort = input.bool(true, "Allow SELL", group=GROUP_ENTRY)
+float displacementAtr = input.float(0.60, "Continuation / breakout body (ATR)", minval=0.2, maxval=2.0, step=0.05, group=GROUP_ENTRY)
+float reversalBodyAtr = input.float(0.40, "Reversal confirmation body (ATR)", minval=0.15, maxval=1.5, step=0.05, group=GROUP_ENTRY)
+float stopBufferAtr = input.float(0.15, "Stop buffer beyond invalidation (ATR)", minval=0.02, maxval=0.8, step=0.01, group=GROUP_ENTRY)
+float fallbackStopAtr = input.float(1.5, "Fallback stop distance (ATR)", minval=0.5, maxval=4.0, step=0.1, group=GROUP_ENTRY)
+float maximumStopAtr = input.float(3.5, "Maximum permitted stop distance (ATR)", minval=1.0, maxval=8.0, step=0.25, group=GROUP_ENTRY)
+bool useSessionFilter = input.bool(false, "Use session filter", group=GROUP_ENTRY)
+string tradeSession = input.session("0700-2100", "Allowed session (exchange time)", group=GROUP_ENTRY)
+
+string GROUP_RISK = "05 · Risk and targets"
+float tp1R = input.float(1.0, "TP1 (R)", minval=0.5, maxval=5.0, step=0.25, group=GROUP_RISK)
+float tp2R = input.float(2.0, "TP2 fallback (R)", minval=1.0, maxval=8.0, step=0.25, group=GROUP_RISK)
+float tp3R = input.float(3.0, "TP3 minimum (R)", minval=1.5, maxval=12.0, step=0.25, group=GROUP_RISK)
+bool moveToBEAfterTP1 = input.bool(true, "Move remaining position to break-even after TP1", group=GROUP_RISK)
+
+string GROUP_VISUAL = "06 · Display"
+bool showDashboard = input.bool(true, "Show diagnostics dashboard", group=GROUP_VISUAL)
+bool showExternalStructure = input.bool(true, "Show external swing levels", group=GROUP_VISUAL)
+bool showInternalEvents = input.bool(false, "Show internal BOS events", group=GROUP_VISUAL)
+bool showLiquidity = input.bool(true, "Show liquidity levels and sweeps", group=GROUP_VISUAL)
+bool showTradeLevels = input.bool(true, "Show active Entry / SL / TP levels", group=GROUP_VISUAL)
+bool showSignalLabels = input.bool(true, "Show confirmed signal labels", group=GROUP_VISUAL)
+bool enableDynamicAlerts = input.bool(false, "Send detailed alert() messages", group=GROUP_VISUAL)
+
+//-----------------------------------------------------------------------------
+// 03. CORE SERIES AND CONFIRMED HTF STRUCTURE
+//-----------------------------------------------------------------------------
+float atr = ta.atr(14)
+float body = math.abs(close - open)
+bool bullDisplacement = close > open and body >= atr * displacementAtr and close > high[1]
+bool bearDisplacement = close < open and body >= atr * displacementAtr and close < low[1]
+bool bullReversalCandle = close > open and body >= atr * reversalBodyAtr
+bool bearReversalCandle = close < open and body >= atr * reversalBodyAtr
+float breakBuffer = atr * breakBufferAtr
+float sweepBuffer = atr * sweepBufferAtr
+
+f_htf_structure(int _len) =>
+    var float _swingHigh = na
+    var float _swingLow = na
+    var int _bias = 0
+    float _ph = ta.pivothigh(high, _len, _len)
+    float _pl = ta.pivotlow(low, _len, _len)
+    if not na(_ph)
+        _swingHigh := _ph
+    if not na(_pl)
+        _swingLow := _pl
+    bool _up = not na(_swingHigh) and close > _swingHigh and close[1] <= _swingHigh
+    bool _down = not na(_swingLow) and close < _swingLow and close[1] >= _swingLow
+    if _up
+        _bias := 1
+    else if _down
+        _bias := -1
+    _bias[1]
+
+int htfBias = request.security(syminfo.tickerid, htfTf, f_htf_structure(htfPivotLen), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+
+//-----------------------------------------------------------------------------
+// 04. EXTERNAL STRUCTURE — CONFIRMED SWINGS AND EXCLUSIVE BIAS
+//-----------------------------------------------------------------------------
+float externalPH = ta.pivothigh(high, externalPivotLen, externalPivotLen)
+float externalPL = ta.pivotlow(low, externalPivotLen, externalPivotLen)
+
+var float lastExternalHigh = na
+var float lastExternalLow = na
+var float lastExternalHighAtr = na
+var float lastExternalLowAtr = na
+var int lastExternalHighBar = na
+var int lastExternalLowBar = na
+var bool externalHighBroken = false
+var bool externalLowBroken = false
+var bool externalHighSwept = false
+var bool externalLowSwept = false
+
+var float previousExternalHigh = na
+var float previousExternalLow = na
+var float equalHighLevel = na
+var float equalLowLevel = na
+var int equalHighBar = na
+var int equalLowBar = na
+var bool equalHighSwept = false
+var bool equalLowSwept = false
+var bool equalHighActive = false
+var bool equalLowActive = false
+
+if not na(externalPH)
+    float pivotAtr = nz(atr[externalPivotLen], atr)
+    if not na(lastExternalHigh) and math.abs(externalPH - lastExternalHigh) <= math.max(pivotAtr, nz(lastExternalHighAtr, pivotAtr)) * equalToleranceAtr
+        equalHighLevel := (externalPH + lastExternalHigh) * 0.5
+        equalHighBar := bar_index - externalPivotLen
+        equalHighSwept := false
+        equalHighActive := true
+    previousExternalHigh := lastExternalHigh
+    lastExternalHigh := externalPH
+    lastExternalHighAtr := pivotAtr
+    lastExternalHighBar := bar_index - externalPivotLen
+    externalHighBroken := false
+    externalHighSwept := false
+
+if not na(externalPL)
+    float pivotAtr = nz(atr[externalPivotLen], atr)
+    if not na(lastExternalLow) and math.abs(externalPL - lastExternalLow) <= math.max(pivotAtr, nz(lastExternalLowAtr, pivotAtr)) * equalToleranceAtr
+        equalLowLevel := (externalPL + lastExternalLow) * 0.5
+        equalLowBar := bar_index - externalPivotLen
+        equalLowSwept := false
+        equalLowActive := true
+    previousExternalLow := lastExternalLow
+    lastExternalLow := externalPL
+    lastExternalLowAtr := pivotAtr
+    lastExternalLowBar := bar_index - externalPivotLen
+    externalLowBroken := false
+    externalLowSwept := false
+
+bool bullExternalBreak = barstate.isconfirmed and not na(lastExternalHigh) and not externalHighBroken and close > lastExternalHigh + breakBuffer and close[1] <= lastExternalHigh + breakBuffer
+bool bearExternalBreak = barstate.isconfirmed and not na(lastExternalLow) and not externalLowBroken and close < lastExternalLow - breakBuffer and close[1] >= lastExternalLow - breakBuffer
+
+var int externalBias = 0
+var float protectedLow = na
+var float protectedHigh = na
+var float lastBullBreakLevel = na
+var float lastBearBreakLevel = na
+var int lastBullBreakBar = na
+var int lastBearBreakBar = na
+var int lastExternalBreakBar = na
+
+bool bullCHoCH = bullExternalBreak and externalBias == -1
+bool bearCHoCH = bearExternalBreak and externalBias == 1
+bool bullBOS = bullExternalBreak and externalBias == 1
+bool bearBOS = bearExternalBreak and externalBias == -1
+
+if bullExternalBreak
+    externalHighBroken := true
+    externalBias := 1
+    protectedLow := lastExternalLow
+    lastBullBreakLevel := lastExternalHigh
+    lastBullBreakBar := bar_index
+    lastExternalBreakBar := bar_index
+
+if bearExternalBreak
+    externalLowBroken := true
+    externalBias := -1
+    protectedHigh := lastExternalHigh
+    lastBearBreakLevel := lastExternalLow
+    lastBearBreakBar := bar_index
+    lastExternalBreakBar := bar_index
+
+//-----------------------------------------------------------------------------
+// 05. INTERNAL STRUCTURE — SEPARATE FROM EXTERNAL DIRECTION
+//-----------------------------------------------------------------------------
+float internalPH = ta.pivothigh(high, internalPivotLen, internalPivotLen)
+float internalPL = ta.pivotlow(low, internalPivotLen, internalPivotLen)
+var float lastInternalHigh = na
+var float lastInternalLow = na
+var bool internalHighBroken = false
+var bool internalLowBroken = false
+var int internalBias = 0
+
+if not na(internalPH)
+    lastInternalHigh := internalPH
+    internalHighBroken := false
+if not na(internalPL)
+    lastInternalLow := internalPL
+    internalLowBroken := false
+
+bool bullInternalBreak = barstate.isconfirmed and not na(lastInternalHigh) and not internalHighBroken and close > lastInternalHigh + breakBuffer and close[1] <= lastInternalHigh + breakBuffer
+bool bearInternalBreak = barstate.isconfirmed and not na(lastInternalLow) and not internalLowBroken and close < lastInternalLow - breakBuffer and close[1] >= lastInternalLow - breakBuffer
+
+if bullInternalBreak
+    internalHighBroken := true
+    internalBias := 1
+if bearInternalBreak
+    internalLowBroken := true
+    internalBias := -1
+
+//-----------------------------------------------------------------------------
+// 06. LIQUIDITY — EQUAL HIGHS/LOWS AND SWEEP-RECLAIM EVENTS
+//-----------------------------------------------------------------------------
+bool equalHighFresh = equalHighActive and not na(equalHighBar) and bar_index - equalHighBar <= liquidityExpiry
+bool equalLowFresh = equalLowActive and not na(equalLowBar) and bar_index - equalLowBar <= liquidityExpiry
+if not equalHighFresh
+    equalHighActive := false
+if not equalLowFresh
+    equalLowActive := false
+
+bool sweepAboveSwing = not na(lastExternalHigh) and not externalHighSwept and high > lastExternalHigh + sweepBuffer and close < lastExternalHigh
+bool sweepBelowSwing = not na(lastExternalLow) and not externalLowSwept and low < lastExternalLow - sweepBuffer and close > lastExternalLow
+bool sweepAboveEqual = equalHighFresh and not equalHighSwept and high > equalHighLevel + sweepBuffer and close < equalHighLevel
+bool sweepBelowEqual = equalLowFresh and not equalLowSwept and low < equalLowLevel - sweepBuffer and close > equalLowLevel
+bool bearLiquiditySweep = barstate.isconfirmed and (sweepAboveSwing or sweepAboveEqual)
+bool bullLiquiditySweep = barstate.isconfirmed and (sweepBelowSwing or sweepBelowEqual)
+
+if bearLiquiditySweep
+    if sweepAboveSwing
+        externalHighSwept := true
+    if sweepAboveEqual
+        equalHighSwept := true
+if bullLiquiditySweep
+    if sweepBelowSwing
+        externalLowSwept := true
+    if sweepBelowEqual
+        equalLowSwept := true
+
+var bool pendingBullSweep = false
+var bool pendingBearSweep = false
+var int pendingBullSweepBar = na
+var int pendingBearSweepBar = na
+var float pendingBullSweepLow = na
+var float pendingBearSweepHigh = na
+
+if bullLiquiditySweep
+    pendingBullSweep := true
+    pendingBullSweepBar := bar_index
+    pendingBullSweepLow := low
+if bearLiquiditySweep
+    pendingBearSweep := true
+    pendingBearSweepBar := bar_index
+    pendingBearSweepHigh := high
+
+if pendingBullSweep and not na(pendingBullSweepBar) and bar_index - pendingBullSweepBar > reversalExpiry
+    pendingBullSweep := false
+if pendingBearSweep and not na(pendingBearSweepBar) and bar_index - pendingBearSweepBar > reversalExpiry
+    pendingBearSweep := false
+
+//-----------------------------------------------------------------------------
+// 07. FVG — ACTIVE / MITIGATED / INVALIDATED STATE
+//-----------------------------------------------------------------------------
+bool newBullFVG = barstate.isconfirmed and bar_index >= 2 and low > high[2]
+bool newBearFVG = barstate.isconfirmed and bar_index >= 2 and high < low[2]
+
+var float bullFVGTop = na
+var float bullFVGBottom = na
+var int bullFVGBorn = na
+var bool bullFVGActive = false
+var bool bullFVGMitigated = false
+var bool bullFVGUsed = false
+
+var float bearFVGTop = na
+var float bearFVGBottom = na
+var int bearFVGBorn = na
+var bool bearFVGActive = false
+var bool bearFVGMitigated = false
+var bool bearFVGUsed = false
+
+if newBullFVG
+    bullFVGTop := low
+    bullFVGBottom := high[2]
+    bullFVGBorn := bar_index
+    bullFVGActive := true
+    bullFVGMitigated := false
+    bullFVGUsed := false
+
+if newBearFVG
+    bearFVGTop := low[2]
+    bearFVGBottom := high
+    bearFVGBorn := bar_index
+    bearFVGActive := true
+    bearFVGMitigated := false
+    bearFVGUsed := false
+
+if bullFVGActive
+    if close < bullFVGBottom
+        bullFVGActive := false
+    else if low <= bullFVGTop and bar_index > bullFVGBorn
+        bullFVGMitigated := true
+
+if bearFVGActive
+    if close > bearFVGTop
+        bearFVGActive := false
+    else if high >= bearFVGBottom and bar_index > bearFVGBorn
+        bearFVGMitigated := true
+
+//-----------------------------------------------------------------------------
+// 08. ORDER BLOCKS — LAST OPPOSING CANDLE OF A STRUCTURE-BREAK DISPLACEMENT
+//-----------------------------------------------------------------------------
+var float bullOBTop = na
+var float bullOBBottom = na
+var int bullOBBorn = na
+var bool bullOBActive = false
+var bool bullOBMitigated = false
+var bool bullOBUsed = false
+var box bullOBBox = na
+
+var float bearOBTop = na
+var float bearOBBottom = na
+var int bearOBBorn = na
+var bool bearOBActive = false
+var bool bearOBMitigated = false
+var bool bearOBUsed = false
+var box bearOBBox = na
+
+if bullExternalBreak and bullDisplacement
+    float foundTop = na
+    float foundBottom = na
+    int foundOffset = na
+    for i = 1 to obSearchBars
+        if na(foundOffset) and close[i] < open[i]
+            foundTop := high[i]
+            foundBottom := low[i]
+            foundOffset := i
+    if not na(foundOffset)
+        bullOBTop := foundTop
+        bullOBBottom := foundBottom
+        bullOBBorn := bar_index
+        bullOBActive := true
+        bullOBMitigated := false
+        bullOBUsed := false
+        if not na(bullOBBox)
+            box.delete(bullOBBox)
+        if showOB
+            bullOBBox := box.new(left=bar_index - foundOffset, top=bullOBTop, right=bar_index + 1, bottom=bullOBBottom, extend=extend.right, bgcolor=color.new(color.teal, 87), border_color=color.new(color.teal, 35))
+
+if bearExternalBreak and bearDisplacement
+    float foundTop = na
+    float foundBottom = na
+    int foundOffset = na
+    for i = 1 to obSearchBars
+        if na(foundOffset) and close[i] > open[i]
+            foundTop := high[i]
+            foundBottom := low[i]
+            foundOffset := i
+    if not na(foundOffset)
+        bearOBTop := foundTop
+        bearOBBottom := foundBottom
+        bearOBBorn := bar_index
+        bearOBActive := true
+        bearOBMitigated := false
+        bearOBUsed := false
+        if not na(bearOBBox)
+            box.delete(bearOBBox)
+        if showOB
+            bearOBBox := box.new(left=bar_index - foundOffset, top=bearOBTop, right=bar_index + 1, bottom=bearOBBottom, extend=extend.right, bgcolor=color.new(color.orange, 87), border_color=color.new(color.orange, 35))
+
+if bullOBActive
+    if close < bullOBBottom
+        bullOBActive := false
+        if not na(bullOBBox)
+            box.delete(bullOBBox)
+            bullOBBox := na
+    else if bar_index > bullOBBorn and low <= bullOBTop and high >= bullOBBottom
+        bullOBMitigated := true
+
+if bearOBActive
+    if close > bearOBTop
+        bearOBActive := false
+        if not na(bearOBBox)
+            box.delete(bearOBBox)
+            bearOBBox := na
+    else if bar_index > bearOBBorn and high >= bearOBBottom and low <= bearOBTop
+        bearOBMitigated := true
+
+//-----------------------------------------------------------------------------
+// 09. SETUP FAMILIES — CONTINUATION, REVERSAL AND DISPLACEMENT BREAKOUT
+//-----------------------------------------------------------------------------
+bool bullBreakRetest = not na(lastBullBreakLevel) and not na(lastBullBreakBar) and bar_index > lastBullBreakBar and bar_index - lastBullBreakBar <= retestExpiry and low <= lastBullBreakLevel + atr * 0.20 and low >= lastBullBreakLevel - atr * retestDepthAtr and close > lastBullBreakLevel
+bool bearBreakRetest = not na(lastBearBreakLevel) and not na(lastBearBreakBar) and bar_index > lastBearBreakBar and bar_index - lastBearBreakBar <= retestExpiry and high >= lastBearBreakLevel - atr * 0.20 and high <= lastBearBreakLevel + atr * retestDepthAtr and close < lastBearBreakLevel
+
+bool bullOBRetest = bullOBActive and not bullOBUsed and not na(bullOBBorn) and bar_index > bullOBBorn and low <= bullOBTop and high >= bullOBBottom and close > bullOBBottom
+bool bearOBRetest = bearOBActive and not bearOBUsed and not na(bearOBBorn) and bar_index > bearOBBorn and high >= bearOBBottom and low <= bearOBTop and close < bearOBTop
+bool bullFVGRetest = bullFVGActive and not bullFVGUsed and not na(bullFVGBorn) and bar_index > bullFVGBorn and low <= bullFVGTop and high >= bullFVGBottom and close > bullFVGBottom
+bool bearFVGRetest = bearFVGActive and not bearFVGUsed and not na(bearFVGBorn) and bar_index > bearFVGBorn and high >= bearFVGBottom and low <= bearFVGTop and close < bearFVGTop
+
+bool bullContinuation = enableContinuation and externalBias == 1 and (bullBreakRetest or bullOBRetest or bullFVGRetest) and bullDisplacement
+bool bearContinuation = enableContinuation and externalBias == -1 and (bearBreakRetest or bearOBRetest or bearFVGRetest) and bearDisplacement
+bool bullReversal = enableReversal and pendingBullSweep and not na(pendingBullSweepBar) and bar_index > pendingBullSweepBar and bullInternalBreak and bullReversalCandle
+bool bearReversal = enableReversal and pendingBearSweep and not na(pendingBearSweepBar) and bar_index > pendingBearSweepBar and bearInternalBreak and bearReversalCandle
+bool bullBreakout = enableBreakout and bullExternalBreak and bullDisplacement
+bool bearBreakout = enableBreakout and bearExternalBreak and bearDisplacement
+
+bool bullSetup = bullContinuation or bullReversal or bullBreakout
+bool bearSetup = bearContinuation or bearReversal or bearBreakout
+bool directionConflict = bullSetup and bearSetup
+
+string bullSetupName = bullReversal ? "SWEEP REVERSAL" : bullBreakout ? "STRUCTURE BREAKOUT" : "STRUCTURAL CONTINUATION"
+string bearSetupName = bearReversal ? "SWEEP REVERSAL" : bearBreakout ? "STRUCTURE BREAKOUT" : "STRUCTURAL CONTINUATION"
+
+//-----------------------------------------------------------------------------
+// 10. STRUCTURAL STOP AND LIQUIDITY-AWARE TARGET CONSTRUCTION
+//-----------------------------------------------------------------------------
+float longAnchor = na
+if externalBias == 1 and not na(protectedLow) and protectedLow < close
+    longAnchor := protectedLow
+if bullOBActive and not na(bullOBBottom) and bullOBBottom < close
+    longAnchor := na(longAnchor) ? bullOBBottom : math.max(longAnchor, bullOBBottom)
+if bullReversal and not na(pendingBullSweepLow) and pendingBullSweepLow < close
+    longAnchor := na(longAnchor) ? pendingBullSweepLow : math.max(longAnchor, pendingBullSweepLow)
+float longStopCandidate = na(longAnchor) ? close - atr * fallbackStopAtr : longAnchor - atr * stopBufferAtr
+float longRiskCandidate = close - longStopCandidate
+bool longRiskValid = not na(longStopCandidate) and longStopCandidate < close and longRiskCandidate > syminfo.mintick and longRiskCandidate <= atr * maximumStopAtr
+
+float shortAnchor = na
+if externalBias == -1 and not na(protectedHigh) and protectedHigh > close
+    shortAnchor := protectedHigh
+if bearOBActive and not na(bearOBTop) and bearOBTop > close
+    shortAnchor := na(shortAnchor) ? bearOBTop : math.min(shortAnchor, bearOBTop)
+if bearReversal and not na(pendingBearSweepHigh) and pendingBearSweepHigh > close
+    shortAnchor := na(shortAnchor) ? pendingBearSweepHigh : math.min(shortAnchor, pendingBearSweepHigh)
+float shortStopCandidate = na(shortAnchor) ? close + atr * fallbackStopAtr : shortAnchor + atr * stopBufferAtr
+float shortRiskCandidate = shortStopCandidate - close
+bool shortRiskValid = not na(shortStopCandidate) and shortStopCandidate > close and shortRiskCandidate > syminfo.mintick and shortRiskCandidate <= atr * maximumStopAtr
+
+float nearestBullLiquidity = na
+if equalHighActive and not equalHighSwept and not na(equalHighLevel) and equalHighLevel > close
+    nearestBullLiquidity := equalHighLevel
+if not na(lastExternalHigh) and lastExternalHigh > close and (na(nearestBullLiquidity) or lastExternalHigh < nearestBullLiquidity)
+    nearestBullLiquidity := lastExternalHigh
+
+float nearestBearLiquidity = na
+if equalLowActive and not equalLowSwept and not na(equalLowLevel) and equalLowLevel < close
+    nearestBearLiquidity := equalLowLevel
+if not na(lastExternalLow) and lastExternalLow < close and (na(nearestBearLiquidity) or lastExternalLow > nearestBearLiquidity)
+    nearestBearLiquidity := lastExternalLow
+
+float longTP1Candidate = close + longRiskCandidate * tp1R
+float longTP2Fallback = close + longRiskCandidate * tp2R
+float longTP2Candidate = not na(nearestBullLiquidity) and nearestBullLiquidity > close + longRiskCandidate * (tp1R + 0.25) and nearestBullLiquidity < longTP2Fallback + longRiskCandidate * 0.8 ? nearestBullLiquidity : longTP2Fallback
+float longTP3Candidate = math.max(close + longRiskCandidate * tp3R, longTP2Candidate + longRiskCandidate * 0.5)
+
+float shortTP1Candidate = close - shortRiskCandidate * tp1R
+float shortTP2Fallback = close - shortRiskCandidate * tp2R
+float shortTP2Candidate = not na(nearestBearLiquidity) and nearestBearLiquidity < close - shortRiskCandidate * (tp1R + 0.25) and nearestBearLiquidity > shortTP2Fallback - shortRiskCandidate * 0.8 ? nearestBearLiquidity : shortTP2Fallback
+float shortTP3Candidate = math.min(close - shortRiskCandidate * tp3R, shortTP2Candidate - shortRiskCandidate * 0.5)
+
+//-----------------------------------------------------------------------------
+// 11. SINGLE AUTHORIZATION GATE — SAME CONDITIONS FOR SIGNALS AND DIAGNOSTICS
+//-----------------------------------------------------------------------------
+bool sessionOK = not useSessionFilter or not na(time(timeframe.period, tradeSession))
+bool htfLongOK = not useHTFAlignment or htfBias == 1
+bool htfShortOK = not useHTFAlignment or htfBias == -1
+bool longSignal = barstate.isconfirmed and not directionConflict and bullSetup and allowLong and sessionOK and htfLongOK and longRiskValid and not na(atr)
+bool shortSignal = barstate.isconfirmed and not directionConflict and bearSetup and allowShort and sessionOK and htfShortOK and shortRiskValid and not na(atr)
+
+//-----------------------------------------------------------------------------
+// 12. TRADE STATE AND CONSERVATIVE FORWARD SIMULATION
+// TP1 closes 50%, TP2 closes 25%, TP3 closes the final 25%.
+// Stop is checked before targets. After TP1, the remaining risk is at BE.
+// Statistics are R-multiples, not broker-account P/L.
+//-----------------------------------------------------------------------------
+var bool tradeActive = false
+var int tradeDirection = 0
+var int tradeEntryBar = na
+var float tradeEntryPrice = na
+var float tradeStop = na
+var float tradeTP1 = na
+var float tradeTP2 = na
+var float tradeTP3 = na
+var float tradeInitialRisk = na
+var float tradeRealizedR = 0.0
+var bool tradeTP1Done = false
+var bool tradeTP2Done = false
+var bool tradeTP3Done = false
+var int totalTrades = 0
+var int winningTrades = 0
+var int losingTrades = 0
+var float cumulativeR = 0.0
+var string lastSignalName = "—"
+var string lastOutcome = "—"
+
+bool longEntrySignal = longSignal and not tradeActive
+bool shortEntrySignal = shortSignal and not tradeActive
+
+if longEntrySignal
+    tradeActive := true
+    tradeDirection := 1
+    tradeEntryBar := bar_index
+    tradeEntryPrice := close
+    tradeStop := longStopCandidate
+    tradeTP1 := longTP1Candidate
+    tradeTP2 := longTP2Candidate
+    tradeTP3 := longTP3Candidate
+    tradeInitialRisk := longRiskCandidate
+    tradeRealizedR := 0.0
+    tradeTP1Done := false
+    tradeTP2Done := false
+    tradeTP3Done := false
+    lastSignalName := bullSetupName
+    if bullOBRetest
+        bullOBUsed := true
+    if bullFVGRetest
+        bullFVGUsed := true
+    if bullReversal
+        pendingBullSweep := false
+    if showSignalLabels
+        label.new(bar_index, low, "BUY · " + bullSetupName, style=label.style_label_up, color=color.new(color.lime, 0), textcolor=color.black, size=size.small)
+    if enableDynamicAlerts
+        alert("IMPERATOR ICT v6 BUY | " + syminfo.ticker + " | " + bullSetupName + " | Entry " + str.tostring(tradeEntryPrice, format.mintick) + " | SL " + str.tostring(tradeStop, format.mintick) + " | TP1 " + str.tostring(tradeTP1, format.mintick) + " | TP2 " + str.tostring(tradeTP2, format.mintick) + " | TP3 " + str.tostring(tradeTP3, format.mintick), alert.freq_once_per_bar_close)
+
+if shortEntrySignal
+    tradeActive := true
+    tradeDirection := -1
+    tradeEntryBar := bar_index
+    tradeEntryPrice := close
+    tradeStop := shortStopCandidate
+    tradeTP1 := shortTP1Candidate
+    tradeTP2 := shortTP2Candidate
+    tradeTP3 := shortTP3Candidate
+    tradeInitialRisk := shortRiskCandidate
+    tradeRealizedR := 0.0
+    tradeTP1Done := false
+    tradeTP2Done := false
+    tradeTP3Done := false
+    lastSignalName := bearSetupName
+    if bearOBRetest
+        bearOBUsed := true
+    if bearFVGRetest
+        bearFVGUsed := true
+    if bearReversal
+        pendingBearSweep := false
+    if showSignalLabels
+        label.new(bar_index, high, "SELL · " + bearSetupName, style=label.style_label_down, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
+    if enableDynamicAlerts
+        alert("IMPERATOR ICT v6 SELL | " + syminfo.ticker + " | " + bearSetupName + " | Entry " + str.tostring(tradeEntryPrice, format.mintick) + " | SL " + str.tostring(tradeStop, format.mintick) + " | TP1 " + str.tostring(tradeTP1, format.mintick) + " | TP2 " + str.tostring(tradeTP2, format.mintick) + " | TP3 " + str.tostring(tradeTP3, format.mintick), alert.freq_once_per_bar_close)
+
+if tradeActive and bar_index > tradeEntryBar
+    if tradeDirection == 1
+        if not tradeTP1Done
+            if low <= tradeStop
+                tradeRealizedR := -1.0
+                totalTrades += 1
+                losingTrades += 1
+                cumulativeR += tradeRealizedR
+                lastOutcome := "LOSS · -1.00R"
+                tradeActive := false
+            else if high >= tradeTP1
+                tradeTP1Done := true
+                tradeRealizedR += 0.5
+                if moveToBEAfterTP1
+                    tradeStop := tradeEntryPrice
+        if tradeActive and tradeTP1Done
+            if moveToBEAfterTP1 and low <= tradeEntryPrice
+                totalTrades += 1
+                if tradeRealizedR > 0
+                    winningTrades += 1
+                else
+                    losingTrades += 1
+                cumulativeR += tradeRealizedR
+                lastOutcome := "CLOSED AFTER TP1 · " + str.tostring(tradeRealizedR, "#.##") + "R"
+                tradeActive := false
+            else
+                if not tradeTP2Done and high >= tradeTP2
+                    tradeTP2Done := true
+                    tradeRealizedR += 0.5
+                if tradeActive and not tradeTP3Done and tradeTP2Done and high >= tradeTP3
+                    tradeTP3Done := true
+                    tradeRealizedR += 0.75
+                    totalTrades += 1
+                    winningTrades += 1
+                    cumulativeR += tradeRealizedR
+                    lastOutcome := "TP3 · " + str.tostring(tradeRealizedR, "#.##") + "R"
+                    tradeActive := false
+    else if tradeDirection == -1
+        if not tradeTP1Done
+            if high >= tradeStop
+                tradeRealizedR := -1.0
+                totalTrades += 1
+                losingTrades += 1
+                cumulativeR += tradeRealizedR
+                lastOutcome := "LOSS · -1.00R"
+                tradeActive := false
+            else if low <= tradeTP1
+                tradeTP1Done := true
+                tradeRealizedR += 0.5
+                if moveToBEAfterTP1
+                    tradeStop := tradeEntryPrice
+        if tradeActive and tradeTP1Done
+            if moveToBEAfterTP1 and high >= tradeEntryPrice
+                totalTrades += 1
+                if tradeRealizedR > 0
+                    winningTrades += 1
+                else
+                    losingTrades += 1
+                cumulativeR += tradeRealizedR
+                lastOutcome := "CLOSED AFTER TP1 · " + str.tostring(tradeRealizedR, "#.##") + "R"
+                tradeActive := false
+            else
+                if not tradeTP2Done and low <= tradeTP2
+                    tradeTP2Done := true
+                    tradeRealizedR += 0.5
+                if tradeActive and not tradeTP3Done and tradeTP2Done and low <= tradeTP3
+                    tradeTP3Done := true
+                    tradeRealizedR += 0.75
+                    totalTrades += 1
+                    winningTrades += 1
+                    cumulativeR += tradeRealizedR
+                    lastOutcome := "TP3 · " + str.tostring(tradeRealizedR, "#.##") + "R"
+                    tradeActive := false
+
+//-----------------------------------------------------------------------------
+// 13. VISUAL LAYER — ONLY THE MOST RECENT ACTIVE STRUCTURE / TRADE LEVELS
+//-----------------------------------------------------------------------------
+plot(showExternalStructure ? lastExternalHigh : na, "External swing high", color=color.new(color.red, 45), linewidth=1, style=plot.style_linebr)
+plot(showExternalStructure ? lastExternalLow : na, "External swing low", color=color.new(color.lime, 45), linewidth=1, style=plot.style_linebr)
+plot(showExternalStructure and externalBias == 1 ? protectedLow : na, "Protected bullish low", color=color.new(color.green, 0), linewidth=2, style=plot.style_linebr)
+plot(showExternalStructure and externalBias == -1 ? protectedHigh : na, "Protected bearish high", color=color.new(color.maroon, 0), linewidth=2, style=plot.style_linebr)
+
+plot(showLiquidity and equalHighActive and not equalHighSwept ? equalHighLevel : na, "Equal highs liquidity", color=color.new(color.red, 5), linewidth=2, style=plot.style_linebr)
+plot(showLiquidity and equalLowActive and not equalLowSwept ? equalLowLevel : na, "Equal lows liquidity", color=color.new(color.aqua, 5), linewidth=2, style=plot.style_linebr)
+plot(showFVG and bullFVGActive ? bullFVGTop : na, "Bull FVG top", color=color.new(color.teal, 30), style=plot.style_linebr)
+plot(showFVG and bullFVGActive ? bullFVGBottom : na, "Bull FVG bottom", color=color.new(color.teal, 30), style=plot.style_linebr)
+plot(showFVG and bearFVGActive ? bearFVGTop : na, "Bear FVG top", color=color.new(color.orange, 30), style=plot.style_linebr)
+plot(showFVG and bearFVGActive ? bearFVGBottom : na, "Bear FVG bottom", color=color.new(color.orange, 30), style=plot.style_linebr)
+
+plot(showTradeLevels and tradeActive ? tradeEntryPrice : na, "Trade Entry", color=color.new(color.blue, 0), linewidth=2, style=plot.style_linebr)
+plot(showTradeLevels and tradeActive ? tradeStop : na, "Trade Stop", color=color.new(color.red, 0), linewidth=2, style=plot.style_linebr)
+plot(showTradeLevels and tradeActive ? tradeTP1 : na, "Trade TP1", color=color.new(color.lime, 15), linewidth=1, style=plot.style_linebr)
+plot(showTradeLevels and tradeActive ? tradeTP2 : na, "Trade TP2", color=color.new(color.lime, 0), linewidth=1, style=plot.style_linebr)
+plot(showTradeLevels and tradeActive ? tradeTP3 : na, "Trade TP3", color=color.new(color.green, 0), linewidth=2, style=plot.style_linebr)
+
+plotshape(bullCHoCH, title="Bullish CHoCH", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), text="CHoCH", textcolor=color.black, size=size.tiny)
+plotshape(bearCHoCH, title="Bearish CHoCH", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), text="CHoCH", textcolor=color.white, size=size.tiny)
+plotshape(bullBOS, title="Bullish BOS", style=shape.labelup, location=location.belowbar, color=color.new(color.green, 15), text="BOS", textcolor=color.white, size=size.tiny)
+plotshape(bearBOS, title="Bearish BOS", style=shape.labeldown, location=location.abovebar, color=color.new(color.maroon, 15), text="BOS", textcolor=color.white, size=size.tiny)
+plotshape(showInternalEvents and bullInternalBreak, title="Internal bullish break", style=shape.circle, location=location.belowbar, color=color.new(color.aqua, 0), size=size.tiny)
+plotshape(showInternalEvents and bearInternalBreak, title="Internal bearish break", style=shape.circle, location=location.abovebar, color=color.new(color.orange, 0), size=size.tiny)
+plotshape(showLiquidity and bullLiquiditySweep, title="Sell-side liquidity sweep", style=shape.diamond, location=location.belowbar, color=color.new(color.aqua, 0), text="SSL", textcolor=color.aqua, size=size.tiny)
+plotshape(showLiquidity and bearLiquiditySweep, title="Buy-side liquidity sweep", style=shape.diamond, location=location.abovebar, color=color.new(color.orange, 0), text="BSL", textcolor=color.orange, size=size.tiny)
+plotshape(longEntrySignal, title="Confirmed BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), text="BUY", textcolor=color.black, size=size.small)
+plotshape(shortEntrySignal, title="Confirmed SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), text="SELL", textcolor=color.white, size=size.small)
+
+//-----------------------------------------------------------------------------
+// 14. DIAGNOSTICS DASHBOARD — DIRECTLY REFLECTS THE AUTHORIZATION GATE
+//-----------------------------------------------------------------------------
+string externalText = externalBias == 1 ? "BULLISH" : externalBias == -1 ? "BEARISH" : "UNRESOLVED"
+string internalText = internalBias == 1 ? "BULLISH" : internalBias == -1 ? "BEARISH" : "NEUTRAL"
+string htfText = htfBias == 1 ? "BULLISH" : htfBias == -1 ? "BEARISH" : "UNRESOLVED"
+string regimeText = externalBias == 0 ? "NO CONFIRMED TREND" : not na(lastExternalBreakBar) and bar_index - lastExternalBreakBar <= 5 ? "STRUCTURE EXPANSION" : "STRUCTURAL TREND"
+string setupText = bullSetup ? bullSetupName : bearSetup ? bearSetupName : "NONE"
+string gateText = "WAITING FOR VALID SETUP"
+if tradeActive
+    gateText := "POSITION ACTIVE"
+else if not sessionOK
+    gateText := "BLOCKED · SESSION"
+else if directionConflict
+    gateText := "BLOCKED · CONFLICTING SETUPS"
+else if bullSetup and not allowLong
+    gateText := "BLOCKED · BUY DISABLED"
+else if bearSetup and not allowShort
+    gateText := "BLOCKED · SELL DISABLED"
+else if bullSetup and useHTFAlignment and not htfLongOK
+    gateText := "BLOCKED · HTF STRUCTURE"
+else if bearSetup and useHTFAlignment and not htfShortOK
+    gateText := "BLOCKED · HTF STRUCTURE"
+else if bullSetup and not longRiskValid
+    gateText := "BLOCKED · BUY STOP / RISK"
+else if bearSetup and not shortRiskValid
+    gateText := "BLOCKED · SELL STOP / RISK"
+else if bullSetup or bearSetup
+    gateText := "AUTHORIZED AT BAR CLOSE"
+
+var table dashboard = table.new(position.top_right, 2, 10, border_width=1, frame_color=color.new(color.gray, 60), border_color=color.new(color.gray, 70))
+if barstate.islast and showDashboard
+    table.cell(dashboard, 0, 0, "IMPERATOR ICT v6.0", bgcolor=color.new(color.navy, 10), text_color=color.white)
+    table.cell(dashboard, 1, 0, syminfo.ticker + " · " + timeframe.period, bgcolor=color.new(color.navy, 10), text_color=color.white)
+    table.cell(dashboard, 0, 1, "External structure", text_color=color.silver)
+    table.cell(dashboard, 1, 1, externalText, text_color=externalBias == 1 ? color.lime : externalBias == -1 ? color.red : color.silver)
+    table.cell(dashboard, 0, 2, "Internal structure", text_color=color.silver)
+    table.cell(dashboard, 1, 2, internalText, text_color=internalBias == 1 ? color.lime : internalBias == -1 ? color.red : color.silver)
+    table.cell(dashboard, 0, 3, "Confirmed HTF", text_color=color.silver)
+    table.cell(dashboard, 1, 3, htfText, text_color=htfBias == 1 ? color.lime : htfBias == -1 ? color.red : color.silver)
+    table.cell(dashboard, 0, 4, "Market regime", text_color=color.silver)
+    table.cell(dashboard, 1, 4, regimeText, text_color=color.white)
+    table.cell(dashboard, 0, 5, "Current setup", text_color=color.silver)
+    table.cell(dashboard, 1, 5, setupText, text_color=color.white)
+    table.cell(dashboard, 0, 6, "Authorization", text_color=color.silver)
+    table.cell(dashboard, 1, 6, gateText, text_color=str.contains(gateText, "BLOCKED") ? color.orange : tradeActive ? color.aqua : color.lime)
+    table.cell(dashboard, 0, 7, "Closed trades", text_color=color.silver)
+    table.cell(dashboard, 1, 7, str.tostring(totalTrades), text_color=color.white)
+    table.cell(dashboard, 0, 8, "Win rate / Net R", text_color=color.silver)
+    float winRate = totalTrades > 0 ? winningTrades * 100.0 / totalTrades : 0.0
+    table.cell(dashboard, 1, 8, str.tostring(winRate, "#.##") + "% / " + str.tostring(cumulativeR, "#.##") + "R", text_color=cumulativeR >= 0 ? color.lime : color.red)
+    table.cell(dashboard, 0, 9, "Last result", text_color=color.silver)
+    table.cell(dashboard, 1, 9, lastOutcome, text_color=color.white)
+if barstate.islast and not showDashboard
+    table.clear(dashboard, 0, 0, 1, 9)
+
+//-----------------------------------------------------------------------------
+// 15. ALERT CONDITIONS
+//-----------------------------------------------------------------------------
+alertcondition(longEntrySignal, title="IMPERATOR ICT v6 BUY", message="IMPERATOR ICT v6: confirmed BUY setup.")
+alertcondition(shortEntrySignal, title="IMPERATOR ICT v6 SELL", message="IMPERATOR ICT v6: confirmed SELL setup.")
+alertcondition(bullCHoCH, title="Bullish external CHoCH", message="IMPERATOR ICT v6: bullish external CHoCH confirmed.")
+alertcondition(bearCHoCH, title="Bearish external CHoCH", message="IMPERATOR ICT v6: bearish external CHoCH confirmed.")
+alertcondition(bullLiquiditySweep, title="Sell-side liquidity swept", message="IMPERATOR ICT v6: sell-side liquidity sweep and reclaim.")
+alertcondition(bearLiquiditySweep, title="Buy-side liquidity swept", message="IMPERATOR ICT v6: buy-side liquidity sweep and reclaim.")
