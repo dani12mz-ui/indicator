@@ -3367,10 +3367,8 @@ f_patternIctStates(simple int _resultOffset) =>
 
     [_formingEvent[_resultOffset], _confirmedEvent[_resultOffset], _entryEvent[_resultOffset], _eventType[_resultOffset], _eventDirection[_resultOffset], time[_resultOffset], high[_resultOffset], low[_resultOffset], _atrRef[_resultOffset], time_close[_resultOffset]]
 
-// Execute the pattern engine directly on the active chart timeframe.
-// This keeps pivot history, setup stages, breakout checks and labels native to this chart.
-[chartPatternForm, chartPatternConfirm, chartPatternEntry, chartPatternType, chartPatternDirection, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternCloseTime] = f_patternIctStates(0)
-
+// Pattern state is calculated only when the optional engine is enabled.
+// This avoids executing its pivot-array pattern scans in the default clean profile.
 var array<label> patternLabelPool = array.new<label>()
 var array<int> patternLastEventTimes = array.new_int(3, na)
 
@@ -3405,10 +3403,12 @@ f_drawPatternEvent(array<label> _pool, array<int> _lastTimes, int _slot, bool _e
 
 // Draw pattern states only from the chart's own bars and timestamps.
 string chartPatternTf = timeframe.period == "1" ? "M1" : timeframe.period == "5" ? "M5" : timeframe.period == "15" ? "M15" : "TF " + timeframe.period
-if enablePatternEngine and barstate.isconfirmed
-    f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 0, showPatternForming, chartPatternForm, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 1, chartPatternTf)
-    f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 1, showPatternConfirmed, chartPatternConfirm, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 2, chartPatternTf)
-    f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 2, showPatternEntry, chartPatternEntry, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 3, chartPatternTf)
+if enablePatternEngine
+    [chartPatternForm, chartPatternConfirm, chartPatternEntry, chartPatternType, chartPatternDirection, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternCloseTime] = f_patternIctStates(0)
+    if barstate.isconfirmed
+        f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 0, showPatternForming, chartPatternForm, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 1, chartPatternTf)
+        f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 1, showPatternConfirmed, chartPatternConfirm, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 2, chartPatternTf)
+        f_drawPatternEvent(patternLabelPool, patternLastEventTimes, 2, showPatternEntry, chartPatternEntry, chartPatternTime, chartPatternHigh, chartPatternLow, chartPatternATR, chartPatternType, chartPatternDirection, 3, chartPatternTf)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // CHART MARKERS, EMAS & NEWS REACTION
